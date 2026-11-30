@@ -79,6 +79,13 @@ These fix original behaviour that made large battles slow and frustrating.
   gate or building; on the minimap: send the selected troops there). A left click on the minimap always moves the
   view. Right click while a panel command (Walk, Attack, ...) is waiting cancels it. In the original, the left
   button gave orders and the right button only cleared the selection.
+- **Formations:** buttons in the side panel (Line, Block, Wedge, Column, Free). Choose one with troops selected,
+  then right click on the map: every soldier takes his own place in the formation (knights and swordsmen in
+  front, crossbowmen behind, siege weapons at the back), the front facing the direction of the march. The troops
+  keep the formation for every later move until you choose another one (or Free). These buttons replace the
+  group buttons of earlier versions.
+- **Enemy range:** enemies now spot and attack at the same range as your own soldiers (before they reacted 2 cells
+  further away and often attacked out of the fog of war). Your soldiers only attack visible enemies on their own.
 - **Patrol bug fixed:** the Patrol command in the original set *all* own units to patrol, not only the selected ones.
 - **Group buttons removed:** an earlier version of this project added control-group buttons to the side panel; they
   were dropped again. Control groups work as in the original via the keys (Ctrl+0..9 store, 0..9 recall,
