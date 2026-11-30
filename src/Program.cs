@@ -37,18 +37,61 @@ namespace DraculaLauncher
         readonly ProgressBar bar = new ProgressBar();
         readonly Label screenInfo = new Label();
 
+        // look: black header with a gold-to-red title (the mood of the 1997 box), warm parchment body
+        static readonly Color Blood = Color.FromArgb(128, 20, 14), Parchment = Color.FromArgb(246, 241, 230),
+                              Ink = Color.FromArgb(48, 36, 28), Muted = Color.FromArgb(118, 104, 90);
+
+        static Font Serif(float size, FontStyle st)
+        {
+            foreach (var n in new[] { "Book Antiqua", "Palatino Linotype", "Georgia" })
+            {
+                var f = new Font(n, size, st, GraphicsUnit.Pixel);
+                if (f.Name == n) return f;
+                f.Dispose();
+            }
+            return new Font(FontFamily.GenericSerif, size, st, GraphicsUnit.Pixel);
+        }
+
         public MainForm()
         {
             Text = "Vlad Tepes Dracula - Launcher " + Program.Version;
-            ClientSize = new Size(640, 746);
+            AutoScaleMode = AutoScaleMode.Dpi;
+            ClientSize = new Size(660, 800);
             FormBorderStyle = FormBorderStyle.FixedSingle;
             MaximizeBox = false;
             Font = new Font("Segoe UI", 9f);
+            BackColor = Parchment; ForeColor = Ink;
 
-            int y = 12;
-            var ll = new Label { Text = L.T("Language:"), AutoSize = true };
-            ll.Location = new Point(400, y + 4); Controls.Add(ll);
-            lang.DropDownStyle = ComboBoxStyle.DropDownList; lang.SetBounds(478, y, 150, 24);
+            // header banner: title, version, launcher language
+            var head = new Panel { Bounds = new Rectangle(0, 0, ClientSize.Width, 84), BackColor = Color.Black };
+            head.Paint += (s, e) =>
+            {
+                var gr = e.Graphics;
+                gr.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+                using (var glow = new System.Drawing.Drawing2D.LinearGradientBrush(new Rectangle(0, 50, head.Width, 34),
+                       Color.Black, Color.FromArgb(90, 14, 6), 90f))
+                    gr.FillRectangle(glow, 0, 50, head.Width, 34);
+                using (var path = new System.Drawing.Drawing2D.GraphicsPath())
+                using (var ff = Serif(40f, FontStyle.Bold))
+                {
+                    path.AddString("DRACULA", ff.FontFamily, (int)FontStyle.Bold, 40f, new Point(16, 18), StringFormat.GenericDefault);
+                    var r = path.GetBounds();
+                    using (var fill = new System.Drawing.Drawing2D.LinearGradientBrush(r, Color.FromArgb(250, 214, 92),
+                           Color.FromArgb(190, 28, 14), 90f))
+                    using (var edge = new Pen(Color.FromArgb(60, 8, 4), 1.5f))
+                    { gr.FillPath(fill, path); gr.DrawPath(edge, path); }
+                }
+                using (var f1 = Serif(14f, FontStyle.Bold))
+                using (var b1 = new SolidBrush(Color.FromArgb(250, 214, 92)))
+                    gr.DrawString("VLAD TEPES", f1, b1, 20, 4);
+                using (var f2 = Serif(13f, FontStyle.Italic))
+                using (var b2 = new SolidBrush(Color.FromArgb(225, 190, 170)))
+                    gr.DrawString("Launcher " + Program.Version + "  ·  Windows 10/11", f2, b2, 250, 58);
+            };
+            Controls.Add(head);
+            var ll = new Label { Text = L.T("Language:"), AutoSize = true, ForeColor = Color.FromArgb(225, 190, 170), BackColor = Color.Black };
+            ll.Location = new Point(430, 14); head.Controls.Add(ll);
+            lang.DropDownStyle = ComboBoxStyle.DropDownList; lang.SetBounds(500, 10, 144, 24);
             foreach (var l in L.Languages) lang.Items.Add(l[1]);
             lang.SelectedIndex = Array.FindIndex(L.Languages, l => l[0] == L.Code);
             lang.SelectedIndexChanged += (s, e) =>
@@ -58,76 +101,105 @@ namespace DraculaLauncher
                 L.Choose(home, code);
                 Application.Restart();
             };
-            Controls.Add(lang);
-            y += 34;
+            head.Controls.Add(lang);
+
+            int y = 96;
             var g1 = Group(L.T("1. Installation (from your own CD)"), ref y, 150);
-            Row(g1, 24, L.T("Source:"), src, L.T("CD image (.mds) or folder with an installed original game"), BrowseSource);
-            Row(g1, 74, L.T("Target:"), dst, L.T("Folder for the modernized game"), BrowseTarget);
+            Row(g1, 26, L.T("Source:"), src, L.T("CD image (.mds) or folder with an installed original game"), BrowseSource);
+            Row(g1, 76, L.T("Target:"), dst, L.T("Folder for the modernized game"), BrowseTarget);
             reg.Text = L.T("Create registry entry and Start menu shortcut (asks for admin rights)");
-            reg.Checked = true; reg.SetBounds(12, 120, 600, 22); g1.Controls.Add(reg);
+            reg.Checked = true; reg.SetBounds(14, 122, 610, 22); Plain(reg); g1.Controls.Add(reg);
 
-            var g2 = Group(L.T("2. Settings"), ref y, 270);
-            Label(g2, L.T("Start zoom level (battlefield):"), 12, 28); Combo(g2, level, Settings.Levels, 300, 24);
-            Label(g2, L.T("Display resolution:"), 12, 60); Combo(g2, disp, Settings.Displays, 300, 56);
-            screenInfo.AutoSize = true; screenInfo.ForeColor = SystemColors.GrayText; screenInfo.Location = new Point(450, 60); g2.Controls.Add(screenInfo);
+            // settings: one label column (x 14) and one control column (x 250), the same for every row
+            var g2 = Group(L.T("2. Settings"), ref y, 300);
+            const int cx = 250, cw = 210;
+            int ry = 26;
+            Label(g2, L.T("Start zoom level (battlefield):"), 14, ry + 4); Combo(g2, level, Settings.Levels, cx, ry, cw);
+            ry += 32;
+            Label(g2, L.T("Display resolution:"), 14, ry + 4); Combo(g2, disp, Settings.Displays, cx, ry, cw);
+            screenInfo.AutoSize = true; screenInfo.ForeColor = Muted; screenInfo.Font = new Font("Segoe UI", 8.25f);
+            screenInfo.Location = new Point(cx + cw + 10, ry + 5); g2.Controls.Add(screenInfo);
             disp.SelectedIndexChanged += (s, e) => ShowScreenInfo();
-            blur.Text = L.T("Blurred side bars in menus and on the strategy map (otherwise black)"); blur.SetBounds(12, 88, 600, 22);
-            full.Text = L.T("Fullscreen (otherwise window)"); full.SetBounds(12, 112, 600, 22);
-            smooth.Text = L.T("Smooth picture (filter); off = sharp pixels"); smooth.SetBounds(12, 136, 600, 22);
-            g2.Controls.AddRange(new Control[] { blur, full, smooth });
-            Label(g2, L.T("Music volume:"), 12, 166);
-            vol.SetBounds(296, 158, 300, 30); vol.Minimum = 0; vol.Maximum = 100; vol.TickFrequency = 10; g2.Controls.Add(vol);
-            Label(g2, L.T("Mouse controls:"), 12, 198);
-            Combo(g2, mouse, new[] { L.T("Modern (left select, right order)"), L.T("Original (1997)") }, 300, 194);
-            mouse.Width = 296;
-            Label(g2, L.T("Game language:"), 12, 230);
-            Combo(g2, glang, Array.ConvertAll(L.Languages, l => l[1]), 300, 226);
+            ry += 32;
+            Label(g2, L.T("Mouse controls:"), 14, ry + 4);
+            Combo(g2, mouse, new[] { L.T("Modern (left select, right order)"), L.T("Original (1997)") }, cx, ry, cw + 150);
+            ry += 32;
+            Label(g2, L.T("Game language:"), 14, ry + 4);
+            Combo(g2, glang, Array.ConvertAll(L.Languages, l => l[1]), cx, ry, cw);
+            ry += 28;
             var gnote = new Label { Text = L.T("Fan translation, not complete: menus, unit names, voices and videos stay English."),
-                                    ForeColor = SystemColors.GrayText, AutoSize = false };
-            gnote.SetBounds(446, 222, 164, 44); g2.Controls.Add(gnote);
+                                    ForeColor = Muted, AutoSize = false, Font = new Font("Segoe UI", 8.25f, FontStyle.Italic) };
+            gnote.SetBounds(cx, ry, 380, 30); g2.Controls.Add(gnote);
+            ry += 34;
+            blur.Text = L.T("Blurred side bars in menus and on the strategy map (otherwise black)"); blur.SetBounds(14, ry, 610, 22);
+            full.Text = L.T("Fullscreen (otherwise window)"); full.SetBounds(14, ry + 24, 610, 22);
+            smooth.Text = L.T("Smooth picture (filter); off = sharp pixels"); smooth.SetBounds(14, ry + 48, 610, 22);
+            foreach (var c in new Control[] { blur, full, smooth }) { Plain(c); g2.Controls.Add(c); }
+            ry += 78;
+            Label(g2, L.T("Music volume:"), 14, ry + 6);
+            vol.SetBounds(cx - 6, ry, 380, 30); vol.Minimum = 0; vol.Maximum = 100; vol.TickFrequency = 10;
+            vol.BackColor = Parchment; vol.AutoSize = false; vol.Height = 34; g2.Controls.Add(vol);
 
-            bInstall.Text = L.T("Install"); bInstall.SetBounds(12, y, 148, 32); bInstall.Click += (s, e) => Work(true);
-            bApply.Text = L.T("Apply settings"); bApply.SetBounds(168, y, 148, 32); bApply.Click += (s, e) => Work(false);
-            bGuide.Text = L.T("Game guide"); bGuide.SetBounds(324, y, 148, 32); bGuide.Click += (s, e) => Guide();
-            bPlay.Text = L.T("Play"); bPlay.SetBounds(480, y, 148, 32); bPlay.Click += (s, e) => Play();
-            Controls.AddRange(new Control[] { bInstall, bApply, bGuide, bPlay });
-            y += 40;
-            bOpen.Text = L.T("Open game folder"); bOpen.SetBounds(12, y, 148, 28); bOpen.Click += (s, e) => OpenFolder();
-            bRemove.Text = L.T("Uninstall..."); bRemove.SetBounds(480, y, 148, 28); bRemove.Click += (s, e) => Remove();
-            bar.SetBounds(168, y + 4, 304, 20); bar.Minimum = 0; bar.Maximum = 100;
-            Controls.AddRange(new Control[] { bOpen, bRemove, bar });
+            Btn(bInstall, L.T("Install"), 14, y, false); bInstall.Click += (s, e) => Work(true);
+            Btn(bApply, L.T("Apply settings"), 174, y, false); bApply.Click += (s, e) => Work(false);
+            Btn(bGuide, L.T("Game guide"), 334, y, false); bGuide.Click += (s, e) => Guide();
+            Btn(bPlay, L.T("Play"), 494, y, true); bPlay.Click += (s, e) => Play();
+            y += 44;
+            Btn(bOpen, L.T("Open game folder"), 14, y, false); bOpen.Height = 28; bOpen.Click += (s, e) => OpenFolder();
+            Btn(bRemove, L.T("Uninstall..."), 494, y, false); bRemove.Height = 28; bRemove.Click += (s, e) => Remove();
+            bar.SetBounds(174, y + 4, 310, 20); bar.Minimum = 0; bar.Maximum = 100;
+            Controls.Add(bar);
             y += 38;
             log.Multiline = true; log.ReadOnly = true; log.ScrollBars = ScrollBars.Vertical;
-            log.SetBounds(12, y, 616, ClientSize.Height - y - 12); Controls.Add(log);
+            log.BackColor = Color.FromArgb(252, 250, 245); log.Font = new Font("Consolas", 8.25f);
+            log.SetBounds(14, y, ClientSize.Width - 28, ClientSize.Height - y - 14); Controls.Add(log);
 
             dst.Text = @"C:\Games\Dracula";
             dst.TextChanged += (s, e) => LoadSettings();
             LoadSettings();
         }
 
+        static void Plain(Control c) { c.Font = new Font("Segoe UI", 9f); c.ForeColor = Ink; }
+
+        void Btn(Button b, string text, int x, int y, bool primary)
+        {
+            b.Text = text; b.SetBounds(x, y, 152, 36);
+            b.FlatStyle = FlatStyle.Flat;
+            b.FlatAppearance.BorderColor = primary ? Blood : Color.FromArgb(170, 150, 130);
+            b.FlatAppearance.MouseOverBackColor = primary ? Color.FromArgb(160, 32, 22) : Color.FromArgb(226, 214, 192);
+            b.BackColor = primary ? Blood : Color.FromArgb(236, 228, 212);
+            b.ForeColor = primary ? Color.White : Ink;
+            if (primary) b.Font = new Font("Segoe UI", 10f, FontStyle.Bold);
+            Controls.Add(b);
+        }
+
         GroupBox Group(string t, ref int y, int h)
         {
-            var g = new GroupBox { Text = t };
-            g.SetBounds(12, y, 616, h); Controls.Add(g); y += h + 10; return g;
+            var g = new GroupBox { Text = t, ForeColor = Blood, Font = new Font("Segoe UI", 9.75f, FontStyle.Bold) };
+            g.SetBounds(14, y, ClientSize.Width - 28, h); Controls.Add(g); y += h + 12; return g;
         }
 
         void Row(GroupBox g, int y, string label, TextBox tb, string hint, EventHandler browse)
         {
-            Label(g, label, 12, y + 4);
-            tb.SetBounds(100, y, 398, 24); g.Controls.Add(tb);
-            var b = new Button { Text = L.T("Browse...") }; b.SetBounds(504, y - 1, 100, 26); b.Click += browse; g.Controls.Add(b);
-            var h = new Label { Text = hint, ForeColor = SystemColors.GrayText, AutoSize = true };
-            h.Location = new Point(100, y + 26); g.Controls.Add(h);
+            Label(g, label, 14, y + 4);
+            tb.SetBounds(110, y, 400, 24); tb.Font = new Font("Segoe UI", 9f); g.Controls.Add(tb);
+            var b = new Button { Text = L.T("Browse..."), FlatStyle = FlatStyle.Flat, BackColor = Color.FromArgb(236, 228, 212),
+                                 ForeColor = Ink, Font = new Font("Segoe UI", 9f) };
+            b.FlatAppearance.BorderColor = Color.FromArgb(170, 150, 130);
+            b.SetBounds(518, y - 1, 100, 26); b.Click += browse; g.Controls.Add(b);
+            var h = new Label { Text = hint, ForeColor = Muted, AutoSize = true, Font = new Font("Segoe UI", 8.25f) };
+            h.Location = new Point(110, y + 26); g.Controls.Add(h);
         }
 
         static void Label(Control p, string t, int x, int y)
         {
-            p.Controls.Add(new Label { Text = t, AutoSize = true, Location = new Point(x, y) });
+            p.Controls.Add(new Label { Text = t, AutoSize = true, Location = new Point(x, y), ForeColor = Ink, Font = new Font("Segoe UI", 9f) });
         }
 
-        static void Combo(Control p, ComboBox c, string[] items, int x, int y)
+        static void Combo(Control p, ComboBox c, string[] items, int x, int y, int w)
         {
-            c.DropDownStyle = ComboBoxStyle.DropDownList; c.Items.AddRange(items); c.SetBounds(x, y, 140, 24); p.Controls.Add(c);
+            c.DropDownStyle = ComboBoxStyle.DropDownList; c.Items.AddRange(items); c.SetBounds(x, y, w, 24);
+            c.Font = new Font("Segoe UI", 9f); c.ForeColor = SystemColors.WindowText; p.Controls.Add(c);
         }
 
         void BrowseSource(object s, EventArgs e)

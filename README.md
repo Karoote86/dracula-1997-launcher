@@ -1,5 +1,14 @@
 # Vlad Tepes Dracula (1997) – Launcher for Windows 10/11
 
+> ## ⬇ Download
+> **[Releases page](https://github.com/Karoote86/dracula-1997-launcher/releases)** → under **Assets** download
+> **`DraculaLauncher-0.9-beta.zip`**. Unpack it anywhere (no installation needed) and start `DraculaLauncher.exe`.
+> You also need your own copy of the game: the English CD from 1997 (as an `.mds/.mdf` image) or an installed original.
+> (The green "Code" button on this page only gives you the source code, not the ready launcher.)
+
+<p align="center"><img src="launcher_preview.png" alt="Launcher window" width="560"></p>
+
+
 Builds a modernized version of the strategy game *Vlad Tepes Dracula* (Computer House, 1997, English CD
 version 1.0) from **your own CD** (an `.mds/.mdf` image or an installed original):
 
@@ -29,8 +38,29 @@ just a reference (offset, length) into your own EXE. Files are verified with SHA
 A complete list of all differences from the original game: **[CHANGES.md](CHANGES.md)**.
 Found a bug? Please report it under [Issues](https://github.com/Karoote86/dracula-1997-launcher/issues).
 
+## Hidden developer cheats (discovered 2026)
+While preparing the translation, this project found cheat codes in the original 1997 game code that were never
+documented anywhere (no manual, no website). Type the word **during a battle**, no Enter needed; a short voice
+recording of the developers confirms it. Clear the selection first, the letters are also battle shortcuts.
+
+| Code | Effect |
+|---|---|
+| `IAMIMMORTAL` | your soldiers cannot die |
+| `NIGHTOFTHELIVINGDEAD` | your fallen soldiers rise again (with little health) |
+| `ARMAGEDDON` | every enemy soldier takes fatal damage |
+| `KAMIKAZE` | kills your own army (unless IAMIMMORTAL is active) |
+| `ARTILLERYCOMESINHANDY` | your knights, juggernauts and catapults become cannons |
+| `LETTHEREBELIGHT` | removes the fog of war |
+| `SKILLCOMESBYAGE` | probably: all your soldiers become veterans |
+| `SHATTERTHEFOG` | probably: longer sight range |
+| `TIMEISOFESSENCE` | probably: faster units |
+| `STRONGERSTEEL` / `BETTERBRICKS` | probably: armament / architecture level +1 |
+| `PERSIMONSSON` | a joke text about developer Per Simonsson |
+
+"probably" = derived from the code, not yet confirmed in play. Also in the game guide (`data/guide.html`, section 10).
+
 ## Usage
-1. Start `DraculaLauncher.exe`.
+1. Download and unpack `DraculaLauncher-0.9-beta.zip` (see Download above), start `DraculaLauncher.exe`.
 2. Choose the source: `Dracula.mds` (the `.mdf` must be next to it) or the `Dracula.exe` of an installed original.
 3. Choose a target folder and the settings, click **Install**, then **Play**.
 4. To change settings later: choose the target folder, change them, click **Apply settings**.
@@ -40,6 +70,7 @@ bundled encoder `encoder/dracenc.exe`).
 
 ## Building
 - Launcher: `build.cmd` (uses the C# compiler that ships with Windows, .NET Framework 4).
+- Download package: `powershell -ExecutionPolicy Bypass -File tools\make_release.ps1 -Version 0.9-beta`.
 - Encoder: `encoder\build.cmd <path\to\w64devkit\bin>` (gcc, libogg + libvorbis from `third_party`).
 - Patches (`data/patches/*.drp`) and game-text overlays (`data/gamelang/*.dlo`):
   `py -I tools/make_patchset.py <original Dracula.exe> <Art\Council.art> tools/patches/hires_patch.py <outdir> tools/patches/lang <gamelang outdir>`

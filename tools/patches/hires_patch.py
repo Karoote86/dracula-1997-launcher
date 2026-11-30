@@ -1303,13 +1303,12 @@ def build_cave(base, imports, levels):
         a.raw('61')
         a.label('s_go')
         a.raw('ff25', SCP)
-        # ---- helpdz: battle help (0x44bbf2) scrolls by the mouse y offset from 240 after re-centring the cursor
-        # there each frame; the virtual <-> physical round trip of scp/gcp is off by 1 at most zoom levels, so the
-        # help kept scrolling by itself. Offsets of up to 3 game pixels count as 0.
+        # ---- helpdz: the battle help (0x44bbf2) scrolled by the mouse y offset from 240 after re-centring the cursor
+        # there each frame (SetCursorPos). With the scaled screen that round trip is not exact (and the user saw the
+        # help keep scrolling down even with a 3 px dead zone), so mouse movement no longer scrolls the help: the
+        # wheel (see 'zchk'), the arrow keys, Page Up/Down, Space, Home and End do.
         a.label('helpdz')
-        a.raw(O(0x4aff2, 6, '229df100b8a2bf49'))                                           # lea esi, [eax - 240] (displaced)
-        a.raw('83fe03'); a.j8(0x7f, 'hdz_ok'); a.raw('83fefd'); a.j8(0x7c, 'hdz_ok'); a.raw('33f6')
-        a.label('hdz_ok')
+        a.raw('33f6')                                                   # esi (mouse y offset) = 0
         a.rel32(0xe9, 0x44bbf8)
         # ---- curblt: DrawCursor's only blit (0x452a61, BltFastKeyed cdecl x,y,src rect,dst,src). In battle:
         # record it instead (sheet rect + offset to g_MouseX/Y), drawn by compose at the physical cursor at the
