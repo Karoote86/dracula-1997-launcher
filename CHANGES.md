@@ -74,6 +74,11 @@ These fix original behaviour that made large battles slow and frustrating.
 - **Quick clicks are never lost:** the game reads the mouse buttons only about 20 times per second, so a quick click
   between two reads was ignored (orders, selection, buttons, minimap). Clicks are now remembered until the game has
   seen them. A short click on the minimap (with nothing selected) now always moves the view there.
+- **Modern mouse controls** (launcher option, default; "Original" keeps the old scheme): left click selects (a left
+  click on empty ground or an enemy clears the selection), right click gives the order (march, attack, enter a
+  gate or building; on the minimap: send the selected troops there). A left click on the minimap always moves the
+  view. Right click while a panel command (Walk, Attack, ...) is waiting cancels it. In the original, the left
+  button gave orders and the right button only cleared the selection.
 - **Patrol bug fixed:** the Patrol command in the original set *all* own units to patrol, not only the selected ones.
 - **Group buttons removed:** an earlier version of this project added control-group buttons to the side panel; they
   were dropped again. Control groups work as in the original via the keys (Ctrl+0..9 store, 0..9 recall,
