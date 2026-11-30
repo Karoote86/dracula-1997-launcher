@@ -40,7 +40,7 @@ body:
     id: launcher
     attributes:
       label: Launcher version
-      placeholder: e.g. 1.0
+      placeholder: e.g. 0.9 (beta)
     validations:
       required: true
   - type: input

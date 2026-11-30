@@ -5,7 +5,7 @@ version 1.0. Everything below is applied by the launcher to **your own** copy of
 contains no game data.
 
 Status: **in launcher** = part of the current launcher patches; **in testing** = built and being playtested,
-coming with the next launcher update. (Everything below is in the launcher as of version 1.0.)
+coming with the next launcher update. (Everything below is in the launcher as of version 0.9 beta.)
 
 ## 1. Running on Windows 10/11 (in launcher)
 - **No CD needed.** The CD check (`FUN_0041d5a0`, file offset 0x1C9A0) always reports "CD found".

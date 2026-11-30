@@ -5,10 +5,17 @@ using System.IO;
 using System.Threading;
 using System.Windows.Forms;
 
+[assembly: System.Reflection.AssemblyVersion("0.9.0.0")]
+[assembly: System.Reflection.AssemblyFileVersion("0.9.0.0")]
+[assembly: System.Reflection.AssemblyInformationalVersion("0.9 beta")]
+[assembly: System.Reflection.AssemblyProduct("Vlad Tepes Dracula Launcher")]
+
 namespace DraculaLauncher
 {
     static class Program
     {
+        public const string Version = "0.9 (beta)";   // fixes: 0.9.x, 1.0 later
+
         [STAThread]
         static void Main()
         {
@@ -32,7 +39,7 @@ namespace DraculaLauncher
 
         public MainForm()
         {
-            Text = "Vlad Tepes Dracula - Launcher";
+            Text = "Vlad Tepes Dracula - Launcher " + Program.Version;
             ClientSize = new Size(640, 746);
             FormBorderStyle = FormBorderStyle.FixedSingle;
             MaximizeBox = false;

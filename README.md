@@ -24,6 +24,8 @@ music) from your CD. The patches contain only new code; wherever they need bytes
 just a reference (offset, length) into your own EXE. Files are verified with SHA-256 checksums
 (`data/original_files.tsv`).
 
+**Current version: 0.9 (beta).** Bugs are still possible, please report them; fixes come as 0.9.x, 1.0 follows later.
+
 A complete list of all differences from the original game: **[CHANGES.md](CHANGES.md)**.
 Found a bug? Please report it under [Issues](https://github.com/Karoote86/dracula-1997-launcher/issues).
 
