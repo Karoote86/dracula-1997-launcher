@@ -6,14 +6,20 @@ version 1.0) from **your own CD** (an `.mds/.mdf` image or an installed original
 - runs on Windows 10/11 without the CD, with correct colours ([cnc-ddraw](https://github.com/FunkyFr3sh/cnc-ddraw))
   and the CD music as OGG files ([ogg-winmm](https://github.com/ayuanx/ogg-winmm))
 - 16:9 battlefield with mouse-wheel zoom (7 levels), a fixed side panel at every level,
-  unit-type and control-group buttons
+  unit-type buttons and formation buttons (line, block, wedge, column)
+- smarter units in battle (no endless path searching in big battles, making way in narrow passages, fighting on
+  the march) and modern mouse controls (left click selects, right click orders; the original scheme is a setting)
+- **fan translation** of the game texts (help screens, council messages, tooltips, battle commands) into German,
+  French, Spanish, Italian, Portuguese, Polish, Russian and Simplified Chinese (setting "Game language"; not
+  complete: menu words, unit names, voices and videos stay English)
 - menus and strategy map with blurred side bars instead of black, videos without black lines
 - a built-in game guide (`data/guide*.html`); an image install also copies the original manual (`MANUAL.PDF`)
 - launcher and guide in English, German, French, Spanish, Italian, Polish, Russian, Portuguese and Simplified Chinese
   (picked from the Windows language, switchable in the launcher; translations in `data/lang/`)
 - detects the screen size; display modes 1600x900 to 5120x2880 incl. 16:10 and 21:9; save games live in `Documents\Vlad Tepes Dracula\Saves` and survive reinstalls
 
-**This repository contains no game data.** The launcher reads every game file (EXE, graphics, videos,
+**This repository contains no game data.** (The translations of the game texts are the fan work of this project,
+stored per original string position without the English original.) The launcher reads every game file (EXE, graphics, videos,
 music) from your CD. The patches contain only new code; wherever they need bytes of the original, they store
 just a reference (offset, length) into your own EXE. Files are verified with SHA-256 checksums
 (`data/original_files.tsv`).
@@ -33,8 +39,9 @@ bundled encoder `encoder/dracenc.exe`).
 ## Building
 - Launcher: `build.cmd` (uses the C# compiler that ships with Windows, .NET Framework 4).
 - Encoder: `encoder\build.cmd <path\to\w64devkit\bin>` (gcc, libogg + libvorbis from `third_party`).
-- Patches (`data/patches/*.drp`):
-  `py -I tools/make_patchset.py <original Dracula.exe> <Art\Council.art> tools/patches/hires_patch.py <outdir>`.
+- Patches (`data/patches/*.drp`) and game-text overlays (`data/gamelang/*.dlo`):
+  `py -I tools/make_patchset.py <original Dracula.exe> <Art\Council.art> tools/patches/hires_patch.py <outdir> tools/patches/lang <gamelang outdir>`
+  (needs the i686 gcc of w64devkit for `tools/patches/formation.c`: set `W64DEVKIT_BIN` to its `bin` folder; and Windows for the GDI text measurements).
   `tools/patches/hires_patch.py` is the full patch generator (x86 code for zoom, side panel, buttons, menu
   compositing). It contains no game bytes: it reads the bytes it checks or reuses from your EXE and verifies them
   by checksum (made from the development version with `tools/redact_patch_script.py`).

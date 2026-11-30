@@ -37,7 +37,7 @@ args = [a for a in sys.argv[1:] if not a.startswith('--')]
 FIXED = '--fixed' in sys.argv
 PANEL = next((x.split('=', 1)[1] for x in sys.argv if x.startswith('--panel=')), 'stone')   # see panel_segments
 TB = next((x.split('=', 1)[1] for x in sys.argv if x.startswith('--tb=')), 'iconsonly')  # select-by-type buttons
-GRP = next((x.split('=', 1)[1] for x in sys.argv if x.startswith('--grp=')), 'grid10')  # control-group buttons
+GRP = next((x.split('=', 1)[1] for x in sys.argv if x.startswith('--grp=')), 'form')  # formation buttons (default since 2026-11-30; grid10 = old control groups)
 src, dst = args[0], args[1]
 W = int(args[2]) if len(args) > 2 else 1280
 H = int(args[3]) if len(args) > 3 else 720
@@ -57,7 +57,14 @@ COMPOSE = ZOOM and '--compose=none' not in sys.argv
 # Videos (state 4, drawn straight to the primary) keep the real 640x480 mode.
 MCOMP = COMPOSE and '--menucomp=none' not in sys.argv
 MBLUR = MCOMP and '--bars=black' not in sys.argv
+# Battle unit movement fixes (default off until tested): --ai=fix = P1 back-off after a failed re-path,
+# P3 "close enough" arrival instead of target jitter, P4 Patrol button only for selected units.
+AI_FIX = next((x.split('=', 1)[1] for x in sys.argv if x.startswith('--ai=')), 'fix') == 'fix'   # default on since 2026-11-30 (user-tested); --ai=none = original
+ENEMY_AI = AI_FIX and '--enemyai=none' not in sys.argv   # E1-E3 (enemy group alert, rout fix, last stand)
+MODERN = AI_FIX and '--mouse=classic' not in sys.argv   # modern mouse: left = select, right = order
 _disp = next((x.split('=', 1)[1] for x in sys.argv if x.startswith('--disp=')), '2560x1440')
+# Panel texts (cstr) get 64-byte slots so that lang_patch.py / the launcher can translate them in place.
+CAVE_SLOT = 64
 DISP = tuple(int(v) for v in _disp.split('x'))
 assert DISP[1] >= 720 and DISP[0] > DISP[1] * 160 // 720 + 640, 'compose resolution too small'
 if COMPOSE:   # view area on a 16:9 screen with the 2x panel: 2240x1440 (1.556) -> levels of that shape
@@ -517,6 +524,30 @@ def tb_layout(style, grp, h):
                       'below': (x + (w - TB_DW) // 2, y + bh - 5 - TB_FH, 4), None: (0, 0, 4)}[count]
         btns.append(dict(rect=(x, y, x + w, y + bh), type=8 + g, cx=cx, cy=cy, shift=sh,
                          help=f'Group {g} <{g}>', help2='Ctrl+Click: store', psegs=ps, ptexts=ptx))
+    FORM_DOTS = {1: [(c, r) for r in range(2) for c in range(5)],            # line: 2 ranks of 5
+                 2: [(c, r) for r in range(3) for c in range(3)],            # block 3 x 3
+                 3: [(2, 0), (1, 1), (2, 1), (3, 1), (0, 2), (1, 2), (2, 2), (3, 2), (4, 2)],   # wedge
+                 4: [(c, r) for r in range(4) for c in (0, 1)]}              # column 2 wide
+    def fbutton(k, name, x, y, w, bh):         # formation button: the shape as dots ('o', small font), no count
+        def look(pressed):
+            d = 1 if pressed else 0
+            tx = []
+            if k in FORM_DOTS:
+                pts = FORM_DOTS[k]
+                sx, sy = 7, 6                  # dot pitch in panel pixels
+                pw = max(c for c, r in pts) * sx + 5
+                ph = max(r for c, r in pts) * sy + 6
+                ox, oy = x + (w - pw) // 2 + d, y + (bh - ph) // 2 - 3 + d
+                tx = [(ox + c * sx, oy + r * sy, 'o', FONT_SMALL) for c, r in pts]
+            else:
+                tw = TB_SMALLW.get(name, 6 * len(name))
+                tx = [(x + (w - tw) // 2 + d, y + (bh - 12) // 2 + d, name, FONT_SMALL)]
+            return tb_frame(x, y, w, bh, not pressed), tx
+        s, tx = look(False); segs.extend(s); texts.extend(tx)
+        ps, ptx = look(True)
+        btns.append(dict(rect=(x, y, x + w, y + bh), type=20 + k, cx=0, cy=0, shift=4,
+                         help='Formation: ' + name if k else 'No formation', help2='Then right click: march',
+                         psegs=ps, ptexts=ptx))
     def grow(gs, y, bh, gap, count):            # one row of group buttons across the box width
         n = len(gs)
         xs = [BOX_X0 + round(i * (BOX_X1 - BOX_X0 + gap) / n) for i in range(n + 1)]
@@ -529,7 +560,7 @@ def tb_layout(style, grp, h):
     elif style in ('icons', 'iconsonly'):      # 2 x 3 grid of raised frames: unit sprite, name below (small
         gap = 2                                # font), count top right ('iconsonly': no name)
         w = (BOX_X1 - BOX_X0 - gap) // 2
-        gmin = {'none': 0, 'row9': 22 + gap, 'grid10': 2 * 21 + 2 * gap}[grp]   # min. group area (+gap)
+        gmin = {'none': 0, 'row9': 22 + gap, 'grid10': 2 * 21 + 2 * gap, 'form': 2 * 21 + 2 * gap}[grp]   # min. group area (+gap)
         bh = min(88, (y1 - y0 - 2 * gap - gmin) // 3)   # 720: flatter cells to make room for the groups
         if bh >= 56:
             for i, (t, name) in enumerate(TB_TYPES):
@@ -549,6 +580,13 @@ def tb_layout(style, grp, h):
             gbh = min(44, (y1 - gy - gap) // 2)
             for r, gs in enumerate(([1, 2, 3, 4, 5], [6, 7, 8, 9, 0])):
                 grow(gs, gy + r * (gbh + gap), gbh, gap, 'below' if gbh >= 40 else None)
+        elif grp == 'form':                    # formation buttons (types 20 + kind): Line Block Wedge / Column Free
+            fbh = min(44, (y1 - gy - gap) // 2)
+            for r, row in enumerate((((1, 'Line'), (2, 'Block'), (3, 'Wedge')), ((4, 'Column'), (0, 'Free')))):
+                n = len(row)
+                xs = [BOX_X0 + round(i * (BOX_X1 - BOX_X0 + gap) / n) for i in range(n + 1)]
+                for i, (k, name) in enumerate(row):
+                    fbutton(k, name, xs[i], gy + r * (fbh + gap), xs[i + 1] - xs[i] - gap, fbh)
         elif grp != 'none':
             sys.exit(f'unknown --grp style {grp!r}')
     else:
@@ -686,7 +724,7 @@ def build_cave(base, imports, levels):
     # per button a pressed look (segs + texts); the button records (48 bytes, see below).
     strs = {}
     def cstr(s):
-        if s not in strs: strs[s] = a.data(s.encode('ascii') + b'\0')
+        if s not in strs: strs[s] = a.data(s.encode('ascii').ljust(CAVE_SLOT, bytes(1)))   # fixed slot (translations)
         return strs[s]
     def textlist(tx):
         refs = [(x, y, cstr(s), f) for x, y, s, f in tx]
@@ -697,7 +735,7 @@ def build_cave(base, imports, levels):
     def seglist(segs):                                # absolute sheet coords
         for s in segs: a.raw('', *s[:8], s[8] if len(s) > 8 else 0)
         a.raw('', *([0] * 9))
-    HAS_GRP, lrecs, panels = False, [], {}
+    HAS_GRP, HAS_FORM, lrecs, panels = False, False, [], {}
     for lw, lh, blob in levels:
         ph = 720 if COMPOSE else lh                   # compose: the same 720 panel at every level
         if ph not in panels:
@@ -708,7 +746,8 @@ def build_cave(base, imports, levels):
                 a.raw('', dx0, dy0, dx1, dy1, sx0, PANEL_Y0 + sy0, sx1, PANEL_Y0 + sy1,
                       seg[8] if len(seg) > 8 else 0)
             tb_segs, tb_texts, tb_btns = tb_layout(TB, GRP, ph)
-            HAS_GRP |= any(b['type'] >= 8 for b in tb_btns)
+            HAS_GRP |= any(8 <= b['type'] < 20 for b in tb_btns)
+            HAS_FORM |= any(b['type'] >= 20 for b in tb_btns)
             seglist(tb_segs)
             texts_va = textlist(tb_texts)
             recs = []
@@ -744,7 +783,14 @@ def build_cave(base, imports, levels):
     # ---- WndProc wrapper (registered instead of 0x41d2a0): first WM_CLOSE only stops and closes the
     # CD music (ogg-winmm) and schedules the real close 700 ms later. Closing while ogg-winmm's player
     # thread is still busy deadlocks ("stop cdaudio wait") or leaves an unkillable process.
+    if AI_FIX:                # M2: short clicks between two 50 ms input frames are latched (see 'keyst')
+        LBL, RBL = var(0), var(0)
     a.label('wndproc')
+    if AI_FIX:                # WM_LBUTTONDOWN / WM_RBUTTONDOWN: the button counts as held for the next frame
+        a.raw('8b442408 3d01020000'); a.j8(0x75, 'wp_nl'); a.raw('c705', LBL); a.raw('', 2)
+        a.label('wp_nl')
+        a.raw('3d04020000'); a.j8(0x75, 'wp_nr'); a.raw('c705', RBL); a.raw('', 2)
+        a.label('wp_nr')
     if ZOOM:                                           # WM_MOUSEWHEEL: ZACC += wheel delta (high word of
         a.raw('817c2408', 0x20a); a.j8(0x75, 'wp_nowheel')   # wParam), return 0; the hook turns it into
         a.raw('0fbf44240e'); a.raw('0105', ZACC)               # zoom steps (120 = one notch)
@@ -776,6 +822,10 @@ def build_cave(base, imports, levels):
     # ---- ModeHook: called instead of FUN_00415d30 once per frame
     a.label('hook')
     a.raw('60')                                       # pushad
+    if AI_FIX:                                        # M2: count the click latches down once per frame
+        for v, nm in ((LBL, 'lbl'), (RBL, 'rbl')):
+            a.raw('833d', v); a.raw('00'); a.j8(0x74, nm + '_z'); a.raw('ff0d', v)
+            a.label(nm + '_z')
     # delayed close: once the music had time to stop, send the real WM_CLOSE and skip this frame
     a.raw('833d', CLOSING); a.raw('01'); a.j8(0x75, 'nclose')
     a.raw('ff15', TICK); a.raw('3b05', CLOSEAT); a.j8(0x72, 'nclose')   # jb: not yet
@@ -791,6 +841,9 @@ def build_cave(base, imports, levels):
         a.label('zchk')
         a.raw('a1', ZACC); a.raw('99 b978000000 f7f9'); a.raw('8915', ZACC)   # eax = notches, edx = rest
         a.raw('85c0'); a.j8(0x74, 'nozoom')
+        a.raw('833d', 0x7a0ee0); a.raw('00'); a.j8(0x74, 'zdo')   # battle help open: the wheel scrolls it
+        a.raw('6bc0be'); a.raw('0105', 0x5ea2b8); a.j8(0xeb, 'nozoom')   # 3 lines (66 px) per notch, forward = up
+        a.label('zdo')
         a.raw('f7d8'); a.rel32(0xe8, 'zoom')         # wheel forward (> 0) = zoom in = smaller level
         a.label('nozoom')
     if COMPOSE:               # wanted compose kind -> edi: 1 battle (state 2/3), 2 menu/council (0/1), 0 real
@@ -1250,6 +1303,14 @@ def build_cave(base, imports, levels):
         a.raw('61')
         a.label('s_go')
         a.raw('ff25', SCP)
+        # ---- helpdz: battle help (0x44bbf2) scrolls by the mouse y offset from 240 after re-centring the cursor
+        # there each frame; the virtual <-> physical round trip of scp/gcp is off by 1 at most zoom levels, so the
+        # help kept scrolling by itself. Offsets of up to 3 game pixels count as 0.
+        a.label('helpdz')
+        a.raw(O(0x4aff2, 6, '229df100b8a2bf49'))                                           # lea esi, [eax - 240] (displaced)
+        a.raw('83fe03'); a.j8(0x7f, 'hdz_ok'); a.raw('83fefd'); a.j8(0x7c, 'hdz_ok'); a.raw('33f6')
+        a.label('hdz_ok')
+        a.rel32(0xe9, 0x44bbf8)
         # ---- curblt: DrawCursor's only blit (0x452a61, BltFastKeyed cdecl x,y,src rect,dst,src). In battle:
         # record it instead (sheet rect + offset to g_MouseX/Y), drawn by compose at the physical cursor at the
         # panel scale (constant size), clipped at the right/bottom screen edge.
@@ -1439,6 +1500,10 @@ def build_cave(base, imports, levels):
     if HAS_GRP:
         a.raw('6a11'); a.rel32(0xe8, ISKEY); a.raw('83c404')          # eax = Ctrl down
     a.raw('8b15', LP); a.raw('8b3c95', UNITS); a.raw('8b4e10')         # edx = player, edi = units, ecx = type
+    if HAS_FORM:                                       # formation button: form_select(type - 20)
+        a.raw('83f914'); a.j8(0x72, 'tf_nform')
+        a.raw('83e914 51'); a.rel32(0xe8, 'form_select'); a.raw('83c404'); a.rel32(0xe9, 'tf_click')
+        a.label('tf_nform')
     if HAS_GRP:
         a.raw('83f908'); a.jcc32(0x82, 'tf_type')                      # cmp ecx,8 / jb
         a.raw('69c9', GROUP_BYTES); a.raw('81c1', GROUPS_VA - 8 * GROUP_BYTES)   # ecx = &group[0]
@@ -1533,6 +1598,419 @@ def build_cave(base, imports, levels):
         a.raw('8b15', T4); a.raw('03d6 3bfa'); a.jcc32(0x8d, 0x424e66); a.rel32(0xe9, 0x424e19)
         a.label('snd2')                                # from 0x424e45: add esi,4T -> add esi,[T4]
         a.raw('0335', T4); a.raw('3bfe'); a.jcc32(0x8d, 0x424e51); a.rel32(0xe9, 0x424e4c)
+    # ---- Battle unit movement fixes (--ai=fix; docs RE\analysis\battle_movement.md, P1 + P3)
+    if AI_FIX:
+        # P1 'aiback': wraps the re-path calls of the blocked-step code (UnitPathTo 0x4594c0, args already pushed,
+        # ECX = ESI = unit). On failure a moving unit (state 1/3/6/9) waits in state 0xb (retry after 11 frames)
+        # instead of repeating the same failing units-as-obstacles search every frame.
+        AIRET = var(0)
+        FKIND = var(*([0] * 1024))                     # F1: per-unit formation kind (4096 bytes)
+        # P5 'aiback1' (infantry blocked step 0x4589ab only): what blocked the step is recorded in BLK (1 terrain,
+        # 2 enemy, 3 own unit that cannot yield). For terrain and own units the re-path ignores units (only terrain
+        # counts) instead of routing around the whole crowd - that detour made units of big groups wander far off;
+        # the unit then waits / makes others yield at the crowd. Enemies stay obstacles (route around them).
+        BLK = var(0)
+        a.label('aiback1')
+        # own unit that cannot yield (BLK 3): no search at all (a terrain-only path would lead through it again and
+        # be repeated every frame - the cause of a slowdown in big crowds); the unit just waits in state 0xb.
+        a.raw('833d', BLK); a.raw('03'); a.j8(0x75, 'ab1_c1')
+        a.raw('c705', BLK); a.raw('', 0)
+        a.raw('5a 83c410')                             # pop edx (return) / drop the 4 pushed args
+        a.raw(O(0x55468, 6, 'ee54644bdf7c8e31'))
+        for st in (1, 3, 6, 9):
+            a.raw('83f8%02x' % st); a.j8(0x74, 'ab1_w')
+        a.j8(0xeb, 'ab1_z')
+        a.label('ab1_w')
+        a.raw(O(0x58482, 6, '037395d751666cac')); a.raw(O(0x566ac, 6, '9bd704327a27c819'), 0xb)
+        a.label('ab1_z')
+        a.raw('31c0 ffe2')                             # xor eax,eax / jmp edx
+        a.label('ab1_c1')
+        a.raw('833d', BLK); a.raw('01'); a.j8(0x75, 'ab1_go')
+        a.label('ab1_t')
+        a.raw('c744240c01000000')                      # mov dword [esp+0xc],1  (unitsPassable arg)
+        a.label('ab1_go')
+        a.raw('c705', BLK); a.raw('', 0)
+        a.j8(0xeb, 'aiback')
+        a.label('blkt')                                # from 0x4587f2: add esp,8 / cmp eax,-1 / je 0x458846
+        a.raw('83c408 83f8ff'); a.jcc32(0x85, 0x4587fa)
+        a.raw('c705', BLK); a.raw('', 1)               # no unit in the cell -> terrain block
+        a.rel32(0xe9, 0x458846)
+        a.label('aiback')
+        a.raw('5a 8915', AIRET)                        # pop edx / mov [AIRET],edx  (return address)
+        a.rel32(0xe8, 0x4594c0)                        # call UnitPathTo (callee pops the 4 args)
+        a.raw('85c0'); a.j8(0x75, 'aib_ret')           # test eax,eax / jnz -> success
+        a.raw(O(0x55468, 6, 'ee54644bdf7c8e31'))                          # mov eax,[esi+0x18c]
+        for st in (1, 3, 6, 9):
+            a.raw('83f8%02x' % st); a.j8(0x74, 'aib_set')
+        a.j8(0xeb, 'aib_zero')
+        a.label('aib_set')
+        a.raw(O(0x58482, 6, '037395d751666cac'))                          # mov [esi+0x164],eax  (state to resume)
+        a.raw(O(0x566ac, 6, '9bd704327a27c819'), 0xb)                     # mov dword [esi+0x18c],0xb
+        a.label('aib_zero')
+        a.raw('31c0')                                  # xor eax,eax
+        a.label('aib_ret')
+        a.raw('ff35', AIRET); a.raw('c3')              # push [AIRET] / ret
+        # P3 'arrive1'/'arrive2': next step blocked AND target cell occupied: a unit in a plain move (state 1)
+        # that is within R cells of its target stops there (target = own cell) instead of jittering the target
+        # by +-1/+-2 per retry (the random walk that makes units drift away from their group).
+        for name, rr, orig_n, orig_jcc, cont in (('arrive1', 3, 4, 0x8c, 0x458909),    # jl 0x4590d6 else 0x458909
+                                                 ('arrive2', 4, 6, 0x8d, 0x4590d6)):   # jge 0x4590fd else 0x4590d6
+            a.label(name)
+            # F1: a unit in a formation waits for its slot (no early stop, no target jitter)
+            a.raw('8b8634010000 48 3d', 0x1000); a.j8(0x73, name + '_nf')
+            a.raw('80b8', FKIND); a.raw('00'); a.jcc32(0x85, 0x4590d6)
+            a.label(name + '_nf')
+            a.raw('83be8c01000001'); a.j8(0x75, name + '_o')               # cmp dword [esi+0x18c],1 / jne
+            a.raw('8b8680010000 2b462c 99 31d0 29d0 83f8%02x' % rr); a.j8(0x7f, name + '_o')   # |x-tx| > R
+            a.raw('8b8684010000 2b4630 99 31d0 29d0 83f8%02x' % rr); a.j8(0x7f, name + '_o')   # |y-ty| > R
+            a.raw('8b8680010000 89462c 8b8684010000 894630')              # target = own cell
+            a.raw('8bce'); a.rel32(0xe8, 0x45c880)                         # free the path
+            a.raw('c7862c010000', 0); a.raw(O(0x566ac, 6, '9bd704327a27c819'), 0)             # steps = 0, state = idle
+            a.rel32(0xe9, 0x4590f5)                                        # pop edi/esi/ebp/ebx; add esp,0xc; ret
+            a.label(name + '_o')
+            a.raw('83fd%02x' % orig_n)                                     # original: cmp ebp,N
+            a.jcc32(orig_jcc, 0x4590d6 if orig_jcc == 0x8c else 0x4590fd)
+            a.rel32(0xe9, cont)
+    if AI_FIX:
+        # P2 'yield': the next cell of a step is occupied by an OWN-side unit that is idle (state 0), not on hold
+        # (+5) and has no path/command (+0x14c): send it to free cells beside it (perpendicular to our direction
+        # first, then the two forward diagonals; 2 cells away if it or we are 2x2 units = knights, juggernauts,
+        # catapults, cannons) and wait one frame (state 8) instead of re-pathing around it. Hooked at the infantry
+        # check 0x458812 and the four 2x2 cell checks 0x458e7a/0x458ee1/0x458f4d/0x458fb2 (EAX = occupant there);
+        # each site re-implements the original side/state test and continues at its original next check.
+        OCC, OCCID, SZ, LIM, DIST, YCONT = var(0), var(0), var(0), var(0), var(0), var(0)
+        OXV, OYV, DXV, DYV, TXV, TYV = var(0), var(0), var(0), var(0), var(0), var(0)
+        a.label('ysgn')                                # ecx = sign(ecx)
+        a.raw('85c9'); a.j8(0x74, 'ys_r'); a.j8(0x7f, 'ys_p'); a.raw('83c9ff c3')
+        a.label('ys_p'); a.raw(O(0x4096, 5, '08bc125513338de3'))
+        a.label('ys_r'); a.raw('c3')
+        a.label('ytry')                                # eax = x, edx = y -> eax = 1 if the occupant was sent there
+        a.raw('85c0'); a.jcc32(0x8c, 'yt_f'); a.raw('85d2'); a.jcc32(0x8c, 'yt_f')
+        a.raw('3b05', LIM); a.jcc32(0x8f, 'yt_f'); a.raw('3b15', LIM); a.jcc32(0x8f, 'yt_f')   # x, y <= 256 - SZ
+        a.raw('a3', TXV); a.raw('8915', TYV)
+        a.raw('53 57 33db')                            # push ebx / push edi / i = 0
+        a.label('yt_i'); a.raw('33ff')                 # j = 0
+        a.label('yt_j')
+        a.raw('8b0d', TXV); a.raw('03cb c1e108 030d', TYV); a.raw('03cf')   # ecx = (x+i)*256 + y + j
+        a.raw('8b0c8d', 0x5a7728); a.raw('81e1', 0x4ffff)                    # ecx = grid & 0x4ffff
+        a.j8(0x74, 'yt_ok'); a.raw('3b0d', OCCID); a.j8(0x75, 'yt_fp')      # free, or the occupant itself
+        a.label('yt_ok')
+        a.raw('47 3b3d', SZ); a.j8(0x7c, 'yt_j')
+        a.raw('43 3b1d', SZ); a.j8(0x7c, 'yt_i')
+        a.raw('5f 5b')
+        a.raw('8b0d', OCC); a.raw('a1', TXV); a.raw('8b15', TYV)
+        a.raw('89412c 895130')                         # occupant target = (x, y)
+        a.raw('6a01 6a01 52 50'); a.rel32(0xe8, 0x4594c0)   # UnitPathTo(occ, x, y, unitsPassable=1, force=1)
+        a.raw('b801000000 c3')
+        a.label('yt_fp'); a.raw('5f 5b')
+        a.label('yt_f'); a.raw('31c0 c3')
+        a.label('ycommon')                             # eax = occupant (own side, idle, no hold, no path)
+        a.raw('8b8834010000 49 81f900100000'); a.j8(0x73, 'yc_nfk')   # F1: occupant in a formation
+        a.raw('80b9', FKIND); a.raw('00'); a.j8(0x74, 'yc_nfk')       # keeps its slot -> no yield
+        a.raw('ff25', YCONT)
+        a.label('yc_nfk')
+        a.raw('a3', OCC); a.raw('8b8834010000 890d', OCCID)
+        a.raw('c705', SZ); a.raw('', 1); a.raw('c705', DIST); a.raw('', 1)
+        a.raw(O(0x4d7fd, 7, 'f8107560fda539df')); a.j8(0x76, 'yc_s1')   # occupant type 0/1 -> 1x1
+        a.raw('c705', SZ); a.raw('', 2); a.raw('c705', DIST); a.raw('', 2)
+        a.label('yc_s1')
+        a.raw('83be8801000001'); a.j8(0x76, 'yc_s2')   # we are 2x2 -> move it 2 cells
+        a.raw('c705', DIST); a.raw('', 2)
+        a.label('yc_s2')
+        a.raw('b900010000 2b0d', SZ); a.raw('890d', LIM)                   # LIM = 256 - SZ
+        a.raw('8b8880010000 890d', OXV); a.raw('2b8e80010000'); a.rel32(0xe8, 'ysgn')
+        a.raw('0faf0d', DIST); a.raw('890d', DXV)                          # DX = sign(occ x - own x) * DIST
+        a.raw('8b8884010000 890d', OYV); a.raw('2b8e84010000'); a.rel32(0xe8, 'ysgn')
+        a.raw('0faf0d', DIST); a.raw('890d', DYV)                          # DY likewise
+        for xs, ys in (((('2b', DYV),), (('03', DXV),)),                     # (OX-DY, OY+DX)
+                       ((('03', DYV),), (('2b', DXV),)),                     # (OX+DY, OY-DX)
+                       ((('2b', DYV), ('03', DXV)), (('03', DXV), ('03', DYV))),   # forward-left diagonal
+                       ((('03', DYV), ('03', DXV)), (('2b', DXV), ('03', DYV)))):  # forward-right diagonal
+            a.raw('a1', OXV)
+            for op, v in xs: a.raw(op + '05', v)       # add/sub eax,[v]
+            a.raw('8b15', OYV)
+            for op, v in ys: a.raw(op + '15', v)       # add/sub edx,[v]
+            a.rel32(0xe8, 'ytry'); a.raw('85c0'); a.jcc32(0x85, 0x4590d6)   # sent -> we wait one frame
+        a.raw('833d', BLK); a.raw('01'); a.j8(0x75, 'yc_nf')   # no free cell: own unit blocks (BLK 1 -> 3)
+        a.raw('c705', BLK); a.raw('', 3)
+        a.label('yc_nf')
+        a.raw('ff25', YCONT)                           # -> original next check
+        # BLK for the 2x2 checks: 1 (terrain) at their start (hook 0x458e44), 2 if any cell holds an enemy,
+        # 3 if an own unit blocks and no enemy was seen. Infantry: 3 by default, 2 for an enemy, 1 via 'blkt'.
+        a.label('bigstart')                            # from 0x458e44: mov ebp,[esp+0x18] / push ebx / push ebp
+        a.raw('c705', BLK); a.raw('', 1)
+        a.raw('8b6c2418 53 55'); a.rel32(0xe9, 0x458e4a)
+        for name, cont in (('yield', 0x458846), ('yieldb1', 0x458eae), ('yieldb2', 0x458f14),
+                           ('yieldb3', 0x458f80), ('yieldb4', 0x458fe5)):
+            a.label(name)                              # eax = occupant, esi = this unit
+            a.raw('8b5610 395010'); a.j8(0x74, name + '_s')
+            a.raw('c705', BLK); a.raw('', 2); a.rel32(0xe9, cont)   # other side = enemy
+            a.label(name + '_s')
+            if name == 'yield':
+                a.raw('c705', BLK); a.raw('', 3)       # infantry: own unit that may not yield
+                own = cont
+            else:
+                own = name + '_own'
+            a.raw(O(0xc6a6, 6, 'f97f880d6e087ea9'))                      # ecx = occupant state
+            for st in (1, 6, 9, 3):
+                a.raw('83f9%02x' % st); a.jz32(0x4590d6)   # moving own unit -> original: wait (state 8)
+            a.raw('85c9'); a.jcc32(0x85, own)          # not idle
+            a.raw('80780500'); a.jcc32(0x85, own)      # on hold
+            a.raw('83b84c01000000'); a.jcc32(0x85, own)    # has a path / command
+            a.raw('c705', YCONT); a.raw('', cont)
+            a.rel32(0xe9, 'ycommon')
+            if name != 'yield':
+                a.label(own)                           # own non-yielding unit: BLK 1 -> 3 (enemy stays 2)
+                a.raw('833d', BLK); a.raw('01'); a.j8(0x75, name + '_oc')
+                a.raw('c705', BLK); a.raw('', 3)
+                a.label(name + '_oc')
+                a.rel32(0xe9, cont)
+        # P6 'acqmove' (target acquisition FUN_00456ec0, own units): units in a plain move (state 1) also look for
+        # enemies within their sight range (every 16 frames, like idle units) - melee walk there and attack, ranged
+        # units attack from range. Only swordsmen, crossbowmen, knights (types 0/1/3), not siege units.
+        a.label('acqmove')                             # from 0x4570a4: cmp eax,1 / je 0x45717e
+        a.raw('83f801'); a.jcc32(0x85, 0x4570ad)       # not moving -> original (cmp eax,2 ...)
+        a.raw('8b8d88010000 83f901'); a.jcc32(0x86, 0x4570b6)   # type 0/1 -> scan
+        a.raw('83f903'); a.jz32(0x4570b6)              # knight -> scan
+        a.rel32(0xe9, 0x45717e)                        # siege units: as before (no scan while moving)
+        # P7 resume: RES[unit index] = (move target x+1, y+1) of a unit that P6 diverted from a plain move into an
+        # attack. When it is idle again and the scan finds no enemy in range, it continues to that target.
+        # The entry is dropped whenever the unit is seen in a plain move (new order or resumed).
+        RES = var(*([0] * 8192))                       # 4096 units x (x+1, y+1)
+        # E1 'group alert': when an ENEMY unit acquires a target, idle enemies (state 0, no command / patrolling
+        # state 3, not on hold, not busy) within 8 cells get the same attack target - no more lone attackers.
+        ATGT, ABASE, AEND = var(0), var(0), var(0)
+        a.label('acqcmd')                              # from 0x45727c: mov [ebp+0x130],edx (attack target)
+        a.raw(O(0x5667c, 6, '736467c7d62661ee'))
+        if ENEMY_AI:
+            a.raw(O(0x473e7, 4, 'af810e5e847e757d')); a.jcc32(0x85, 'acq_own')    # own unit -> P6/P7 below
+        else:
+            a.rel32(0xe9, 'acq_own')
+        a.raw('60 8915', ATGT)                         # pushad / target
+        a.raw('8b15bc875e00 8b0495c8875e00 a3', ABASE) # base = units of the battle slot
+        a.raw('8b049500875e00 a3', AEND)               # end = total count
+        a.raw(O(0xcaab, 7, 'a669b52fa0306362'))                        # edi = first enemy index (own count)
+        a.label('al_loop')
+        a.raw('3b3d', AEND); a.jcc32(0x8d, 'al_done')
+        a.raw('69f790010000 0335', ABASE)              # esi = unit
+        a.raw('3bf5'); a.jz32('al_next')               # self
+        a.raw('837e1001'); a.jcc32(0x85, 'al_next')    # enemy side only
+        a.raw('833e00'); a.jcc32(0x85, 'al_next')      # busy flag
+        a.raw('807e0500'); a.jcc32(0x85, 'al_next')    # on hold
+        a.raw('8b868c010000 83f803'); a.j8(0x74, 'al_pos')   # patrolling -> ok
+        a.raw('85c0'); a.jcc32(0x85, 'al_next')        # not idle
+        a.raw('83be4c01000000'); a.jcc32(0x85, 'al_next')    # idle with a pending command
+        a.label('al_pos')
+        for off in (O(0x6b39, 4, 'd6fdf1608d1f8ebe'), O(0x6f98, 4, '669d303e66fc663d')):          # Chebyshev distance to the alerting unit <= 8
+            a.raw('8b86' + off + ' 2b85' + off + ' 99 31d0 29d0 83f808'); a.jcc32(0x8f, 'al_next')
+        a.raw('8bce'); a.rel32(0xe8, 0x45c880)         # free path / old command
+        a.raw('6a01'); a.rel32(0xe8, 0x45f9c0); a.raw('83c404 85c0'); a.jz32('al_next')
+        a.raw('89864c010000 c60009 a1', ATGT); a.raw(O(0x56d59, 6, 'd591cf86ba6cac31'))   # command = attack [ATGT]
+        a.raw(O(0x566ac, 6, '9bd704327a27c819'), 0); a.raw('c7862c010000', 0)            # idle, no steps -> dispatcher
+        a.label('al_next')
+        a.raw('47'); a.rel32(0xe9, 'al_loop')
+        a.label('al_done')
+        a.raw('61'); a.rel32(0xe9, 0x457282)           # popad / return
+        a.label('acq_own')
+        a.raw('83bd8c01000001'); a.jcc32(0x85, 0x457282)   # a moving unit gets the attack command:
+        a.raw('8b8534010000 48 3d', 0x1000); a.jcc32(0x83, 'acq_nr')   # eax = index (< 4096)
+        a.raw('8b4d2c 41 890cc5', RES); a.raw('8b4d30 41 890cc5', RES + 4)   # remember its move target
+        a.label('acq_nr')
+        a.raw(O(0x5b000, 6, '00206f49fb6f0d08'), 0); a.raw('c7852c010000', 0)  # idle + no steps -> dispatcher runs it next frame
+        a.rel32(0xe9, 0x457282)
+        a.label('resume')                              # from 0x45717e (scan found nothing / unit filtered)
+        a.raw('85d2'); a.jcc32(0x85, 'res_o')          # enemy side -> original
+        a.raw('8b8534010000 48 3d', 0x1000); a.jcc32(0x83, 'res_o')
+        a.raw('8d0cc5', RES)                           # ecx = &RES[index]
+        a.raw('8b858c010000 83f801'); a.j8(0x75, 'res_i')
+        a.raw(O(0x48bee, 6, '1bdea5bf5aff4d79')); a.rel32(0xe9, 'res_o')  # plain move: forget the entry
+        a.label('res_i')
+        a.raw('85c0'); a.jcc32(0x85, 'res_o')          # only idle units
+        a.raw('83bd4c01000000'); a.jcc32(0x85, 'res_o')    # no pending command
+        a.raw('8b01 85c0'); a.jz32('res_o')            # entry?
+        a.raw('8b5104 c70100000000 48 4a')             # eax = x, edx = y, clear entry
+        a.raw('6a01 6a01 52 50 8bcd'); a.rel32(0xe8, 0x4594c0)   # UnitPathTo(unit, x, y, 1, 1) -> state 1
+        a.rel32(0xe9, 0x457282)                        # return
+        # M1 'mmclick': a short click on the minimap (press + release between two input frames) never jumped -
+        # the jump only happens while the button is still held in the next frame (state 1 -> 2). On release with
+        # nothing selected and the press inside the minimap (0x10..0x8f), switch to the drag state and run its body
+        # once (it uses the current mouse = click point); the next frame the released button resets the state.
+        a.label('mmclick')                             # from 0x44c322 (state 1, button released; esi/edi = press pos)
+        if MODERN:                                     # H5: no pending command -> jump even with a selection
+            a.raw('833d38775e000b'); a.j8(0x74, 'mmc_r')
+        a.raw('833d980f7a0000'); a.jcc32(0x85, 'mmc_o')     # units selected -> original (order on release)
+        a.label('mmc_r')
+        a.raw('83fe10'); a.jcc32(0x8c, 'mmc_o'); a.raw('81fe90000000'); a.jcc32(0x8d, 'mmc_o')
+        a.raw('83ff10'); a.jcc32(0x8c, 'mmc_o'); a.raw('81ff90000000'); a.jcc32(0x8d, 'mmc_o')
+        a.raw('8b442410 c7400c02000000'); a.rel32(0xe9, 0x44c344)   # state 2 + minimap jump body
+        a.label('mmc_o')
+        a.raw('8b442410 c7400c03000000'); a.rel32(0xe9, 0x44d486)   # original: state 3
+        # M2 'keyst': FUN_00421a50 (key held? via GetAsyncKeyState) reports the mouse buttons as held while their
+        # click latch is set, so a click pressed and released between two frames is still seen (press frame, then
+        # release frame) - for the minimap, orders, selection, panel buttons.
+        a.label('keyst')                               # from 0x421a50: mov eax,[esp+4] / push eax
+        a.raw('8b442404 83f801'); a.j8(0x74, 'ks_l'); a.raw('83f802'); a.j8(0x74, 'ks_r')
+        a.label('ks_real')
+        a.raw('50'); a.rel32(0xe9, 0x421a55)
+        a.label('ks_l')
+        a.raw('833d', LBL); a.raw('00'); a.j8(0x74, 'ks_real'); a.j8(0xeb, 'ks_down')
+        a.label('ks_r')
+        a.raw('833d', RBL); a.raw('00'); a.j8(0x74, 'ks_real')
+        a.label('ks_down')
+        a.raw('b801000000 c3')
+        if MODERN:
+            # Modern mouse scheme (docs RE\analysis\mouse_input.md): left = select (left click on ground/enemy
+            # deselects), right = order (move / attack / enter, also on the minimap), left on the minimap always
+            # moves the view, right with a pending panel command cancels it.
+            RCLICK, RPREV = var(0), var(0)
+            a.label('h1')                              # from 0x44c1ad (state 0, replaces "RMB held = deselect all")
+            a.raw('c705', RCLICK); a.raw('', 0)
+            a.raw('6a02'); a.rel32(0xe8, 0x421a50); a.raw('83c404 85c0'); a.j8(0x75, 'h1_dn')
+            a.raw('c705', RPREV); a.raw('', 0); a.rel32(0xe9, 0x44d486)
+            a.label('h1_dn')
+            a.raw('833d', RPREV); a.raw('00'); a.jcc32(0x85, 0x44d486)   # held, not a new press
+            a.raw('c705', RPREV); a.raw('', 1)
+            a.raw('833ddcfc580000'); a.jcc32(0x85, 0x44d486)               # LMB already started something
+            a.raw('833d38775e000b'); a.j8(0x74, 'h1_ord')
+            a.raw('c70538775e000b000000 c7059c21490001000000'); a.rel32(0xe9, 0x44d486)   # cancel command
+            a.label('h1_ord')
+            a.raw('833d980f7a0000'); a.jz32(0x44d486)                      # nothing selected
+            a.raw('a1c8fc5800 8b15ccfc5800')
+            a.raw(O(0x4c589, 5, '2d707be32fd8376f')); a.j8(0x7d, 'h1_go')                       # in the view
+            a.raw('83f810'); a.jcc32(0x8c, 0x44d486); a.raw('3d90000000'); a.jcc32(0x8d, 0x44d486)
+            a.raw('83fa10'); a.jcc32(0x8c, 0x44d486); a.raw('81fa90000000'); a.jcc32(0x8d, 0x44d486)
+            a.label('h1_go')
+            a.raw('a3e0fc5900 8915e4fc5900')                               # press pos = mouse
+            a.raw('c705', RCLICK); a.raw('', 1)
+            a.raw('c705dcfc580003000000'); a.rel32(0xe9, 0x44d486)         # state 3 next frame
+            a.label('h2')                              # from 0x44c4f9 (default action, esi/edi = cell)
+            a.raw('57 56'); a.rel32(0xe8, 0x454fc0); a.raw('83c408')
+            a.raw('833d', RCLICK); a.raw('00'); a.j8(0x75, 'h2_r')
+            a.raw('83f8ff'); a.j8(0x74, 'h2_d')
+            a.raw('8b15bc875e00 8b1495c8875e00 69c890010000 837c0a1000'); a.j8(0x75, 'h2_d')
+            a.rel32(0xe9, 0x44c50c)                    # own unit -> original select (Shift/Ctrl)
+            a.label('h2_d')                            # ground / enemy: deselect all
+            a.raw('56 57 33f6 33ff')
+            a.label('h2_dl')
+            a.raw('a1bc875e00 3b348500875e00'); a.j8(0x7d, 'h2_dd')
+            a.raw('8b0c85c8875e00 03cf'); a.rel32(0xe8, 0x458190)
+            a.raw('46 81c790010000'); a.j8(0xeb, 'h2_dl')
+            a.label('h2_dd')
+            a.raw('5f 5e c705980f7a0000000000'); a.rel32(0xe9, 0x44d152)
+            a.label('h2_r')                            # right click
+            a.raw('83f8ff'); a.jz32(0x44c689)          # ground / building -> move / attack-move / enter
+            a.raw('8b15bc875e00 8b1495c8875e00 69c890010000 837c0a1000'); a.jz32(0x44c689)   # own unit cell
+            a.rel32(0xe9, 0x44c50c)                    # enemy -> attack
+            a.label('h3')                              # from 0x44c46f (flags of test eax,eax: press in view?)
+            a.jcc32(0x85, 0x44c475)
+            a.raw('833d', RCLICK); a.raw('00'); a.jcc32(0x85, 0x44c76f)   # right on the minimap -> send troops
+            a.rel32(0xe9, 0x44d152)                    # left release on the minimap: no order
+            a.label('h4')                              # from 0x44c260 (state 1, held < 3 px)
+            a.raw('833d38775e000b'); a.jz32(0x44c26d)  # no pending command -> minimap test even with a selection
+            a.raw('a1980f7a00 85c0'); a.jcc32(0x85, 0x44d486); a.rel32(0xe9, 0x44c26d)
+        # P8 'selscan': SELECTED units only looked for ADJACENT enemies (FUN_00456ec0, selected branch) and returned -
+        # with the modern controls units stay selected, so they never attacked anything in range. Now a selected
+        # unit that finds no adjacent enemy (or is in another state than 0/6) continues with the normal sight-range
+        # scan (every 16 frames). [esp+0x18] (= unit type for the range table) was reused by the selected branch.
+        a.label('selscan')
+        a.raw('8b8588010000 89442418'); a.rel32(0xe9, 0x457057)
+        # P9 'fogchk': own units only auto-attack enemies that are currently visible (fog byte 0; fog grid of the
+        # battle slot at 0x756450: 130 x 130 bytes per slot, [slot*130 + x/2]*130 + y/2, as CountLivingUnits uses).
+        a.label('fogchk')                              # from 0x4570f2 (own-unit scan, esi = enemy + 0x180)
+        a.raw(O(0x564f2, 4, '815e4c55c947e60b')); a.jz32(0x457129)            # original: dead enemy -> next
+        a.raw('8b06 d1f8 8b15bc875e00 69d282000000 03d0 69d282000000')   # edx = (slot*130 + x/2) * 130
+        a.raw('8b4604 d1f8 03d0')                      # + y/2
+        a.raw('80ba50647500 00'); a.jcc32(0x85, 0x457129)   # not in sight -> next
+        a.rel32(0xe9, 0x4570f8)
+        # F1 formations (formation.c, compiled with the i686 gcc of w64devkit into the cave - freestanding code
+        # without relocations): formation buttons call form_select(kind); 'formhook' (0x44c700, ground order with
+        # a selection, after the building test) lets form_move(x, y) place the selected units in their formation.
+        FRES, FDIRV = var(0), var(0, 0)                # form_move result, last formation facing
+        import subprocess, tempfile, os
+        gdir = os.environ.get('W64DEVKIT_BIN', r'C:\Dracula\Tools\w64devkit\bin')
+        tmpd = tempfile.mkdtemp()
+        fsrc = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'formation.c')
+        fo, fb = os.path.join(tmpd, 'f.o'), os.path.join(tmpd, 'f.bin')
+        subprocess.run([os.path.join(gdir, 'i686-w64-mingw32-gcc.exe'), '-O2', '-ffreestanding', '-fno-pic',
+                        '-fno-jump-tables', '-fno-asynchronous-unwind-tables', '-fno-stack-protector',
+                        '-mno-stack-arg-probe', '-DFKIND=0x%x' % FKIND, '-DFDIRV=0x%x' % FDIRV, '-c', fsrc, '-o', fo], check=True)
+        rel = subprocess.run([os.path.join(gdir, 'objdump.exe'), '-r', fo], capture_output=True, text=True).stdout
+        assert 'RELOCATION' not in rel, 'formation.c must not need relocations'
+        subprocess.run([os.path.join(gdir, 'objcopy.exe'), '-O', 'binary', '-j', '.text', fo, fb], check=True)
+        fsyms = {}
+        for line in subprocess.run([os.path.join(gdir, 'nm.exe'), fo], capture_output=True, text=True).stdout.splitlines():
+            parts = line.split()
+            if len(parts) == 3 and parts[1] == 'T': fsyms[parts[2].lstrip('_')] = int(parts[0], 16)
+        while len(a.b) % 16: a.b += b'\x90'
+        fbase = a.here(); a.b += open(fb, 'rb').read()
+        a.labels['form_select'], a.labels['form_move'] = fbase + fsyms['form_select'], fbase + fsyms['form_move']
+        a.label('formhook')                            # from 0x44c700 (esi/edi = target cell)
+        a.raw('60 57 56'); a.rel32(0xe8, 'form_move'); a.raw('83c408 a3', FRES); a.raw('61')
+        a.raw('833d', FRES); a.raw('00'); a.jcc32(0x85, 0x44d152)   # handled -> done
+        a.raw('a098214900 84c0'); a.jz32(0x44c75f); a.rel32(0xe9, 0x44c709)   # original attack-move / move
+        a.label('stopclr')                             # from the player's Stop loop 0x44ccef: call OrderStop(0)
+        a.raw(O(0x4b809, 7, 'd3c098d0a4205b3c')); a.j8(0x74, 'stc_go')  # not selected -> OrderStop ignores it anyway
+        a.raw('8b8134010000 48 3d', 0x1000); a.j8(0x73, 'stc_go')
+        a.raw('c704c5', RES); a.raw('', 0)             # Stop forgets the remembered march target
+        a.label('stc_go')
+        a.rel32(0xe9, 0x45c2d0)                        # tail jump to OrderStop (arg already pushed)
+        a.label('res_o')
+        a.raw('83fa01 c7442414ffffffff'); a.rel32(0xe9, 0x457189)   # original: cmp edx,1 / mov [esp+0x14],-1
+        # E2 'routfix': the original "demoralised" rule (CountLivingUnits 0x44f2c0, every 201 frames, enemies below
+        # max(10 %, 5)) kills a hidden enemy, but gave up completely when the FIRST candidate had a visible cell near
+        # it. Now that candidate is skipped and the next hidden enemy is tried (registers of the candidate loop are
+        # restored: esi = unit+0x180, ebx = total, ecx reloaded at 0x44f3f4).
+        a.label('routfix')                             # from 0x44f498: cmp byte [eax+edx],0 / je 0x44f4cd
+        a.raw(O(0x4e898, 4, 'f3406ce83d9bd95d')); a.jcc32(0x85, 0x44f49e)     # cell not visible -> original box loop
+        a.raw('8b742410 69f690010000 03742414 81c680010000')   # esi = units + idx*400 + 0x180
+        a.raw(O(0x15aff, 7, '8b8e5c9f5c1c258e'))                        # ebx = total count of the slot
+        a.rel32(0xe9, 0x44f3f4)                        # -> next candidate
+        # E3 'charge': same place, below the threshold: every idle / waiting / patrolling enemy (not in a building,
+        # not on hold, not attacking) attacks the nearest living own unit - no more hunting the last enemies in the fog.
+        CBASE, COWN, CEND, CBEST, CBESTD = var(0), var(0), var(0), var(0), var(0)
+        a.label('charge')                              # from 0x44f381 (eax = threshold, edi = slot)
+        a.raw('60')
+        a.raw(O(0x48552, 7, '4d142e7fc0ab0624')); a.jcc32(0x85, 'ch_done')   # inspect mode
+        a.raw('833de40e7a0000'); a.jcc32(0x85, 'ch_done')   # battle already ending
+        a.raw('8b1d9c0f7a00 85db'); a.jcc32(0x8e, 'ch_done')   # living enemies <= 0
+        a.raw('3bd8'); a.jcc32(0x8d, 'ch_done')        # living enemies >= threshold
+        a.raw('8b15bc875e00 8b0495c8875e00 a3', CBASE)
+        a.raw('8b049530875e00 a3', COWN); a.raw('8b049500875e00 a3', CEND)
+        a.raw('8b3d', COWN)                            # edi = first enemy index
+        a.label('ch_loop')
+        a.raw('3b3d', CEND); a.jcc32(0x8d, 'ch_done')
+        a.raw('69f790010000 0335', CBASE)              # esi = enemy unit
+        a.raw(O(0x55468, 6, 'ee54644bdf7c8e31'))
+        for st in (0, 3, 4, 8, 0xb):
+            a.raw('83f8%02x' % st); a.jz32('ch_ok')
+        a.rel32(0xe9, 'ch_next')
+        a.label('ch_ok')
+        a.raw('807e0500'); a.jcc32(0x85, 'ch_next')    # on hold
+        a.raw('c705', CBEST); a.raw('', 0xffffffff); a.raw('c705', CBESTD); a.raw('', 0x7fffffff)
+        a.raw('33c9')                                  # ecx = own index
+        a.label('ch_own')
+        a.raw('3b0d', COWN); a.jcc32(0x8d, 'ch_found')
+        a.raw('69d990010000 031d', CBASE)              # ebx = own unit
+        a.raw('83bb8c01000005'); a.jz32('ch_on')       # dead
+        a.raw('837b1000'); a.jcc32(0x85, 'ch_on')      # not own side
+        a.raw('8b8380010000 2b8680010000 99 31d0 29d0 8bd0')   # edx = |dx|
+        a.raw('8b8384010000 2b8684010000 53 8bd8 c1fb1f 33c3 2bc3 5b')   # eax = |dy| (ebx saved)
+        a.raw('3bc2'); a.j8(0x7d, 'ch_mx'); a.raw('8bc2')                 # eax = max
+        a.label('ch_mx')
+        a.raw('3b05', CBESTD); a.jcc32(0x8d, 'ch_on')
+        a.raw('a3', CBESTD); a.raw('890d', CBEST)
+        a.label('ch_on')
+        a.raw('41'); a.rel32(0xe9, 'ch_own')
+        a.label('ch_found')
+        a.raw('833d', CBEST); a.raw('00'); a.jcc32(0x8c, 'ch_next')      # no own unit left
+        a.raw('8bce'); a.rel32(0xe8, 0x45c880)
+        a.raw('6a01'); a.rel32(0xe8, 0x45f9c0); a.raw('83c404 85c0'); a.jz32('ch_next')
+        a.raw('89864c010000 c60009 a1', CBEST); a.raw(O(0x56d59, 6, 'd591cf86ba6cac31'))
+        a.raw(O(0x566ac, 6, '9bd704327a27c819'), 0); a.raw('c7862c010000', 0)
+        a.label('ch_next')
+        a.raw('47'); a.rel32(0xe9, 'ch_loop')
+        a.label('ch_done')
+        a.raw('61 39059c0f7a00'); a.rel32(0xe9, 0x44f387)   # popad / original cmp [0x7a0f9c],eax
     code = a.finish()
     return (code, a.labels['hook'], a.labels['menucur'], a.labels['menumy'], a.labels['wndproc'],
             a.labels['panel'], a.labels.get('snd1'), a.labels.get('snd2'), a.labels['tbframe'], a.labels)
@@ -1648,6 +2126,8 @@ if not FIXED:
         rel = lambda op, site, tgt: bytes([op]) + struct.pack('<i', tgt - (site + 5))
         redirect(0x41ba90, O(0x1ae90, 5, '959fa45cf3e4d296'), rel(0xe9, 0x41ba90, labels['flip']))      # FlipPrimary entry
         redirect(0x44bb12, O(0x1e223, 6, '40fda12f10cfce46'), rel(0xe8, 0x44bb12, labels['gcp']) + b'\x90')   # BattleInput
+        redirect(0x44bbf2, O(0x4aff2, 6, '229df100b8a2bf49'), rel(0xe9, 0x44bbf2, labels['helpdz']) + b'\x90')   # help scroll dead zone
+        n += 1
         for s in (0x449cf8, 0x44a6f5, 0x44bc02, 0x44ed41):                         # battle SetCursorPos
             redirect(s, O(0x1d8a7, 6, '9ffe1897c0d454b0'), rel(0xe8, s, labels['scp']) + b'\x90')
         redirect(0x44de20, O(0x4d220, 6, '6020a8798bca819e'), b'\xbe' + struct.pack('<I', labels['scp']) + b'\x90')  # esi = scp
@@ -1666,6 +2146,48 @@ if not FIXED:
         if MBLUR:                          # fade-in FUN_0041c760: mov ebx,[esp+0x828] -> call fadein + 2 nop
             redirect(0x41c7a5, O(0x1bba5, 7, '9d9c5ce5ac43dacd'), rel(0xe8, 0x41c7a5, labels['fadein']) + b'\x90\x90')
             n += 1
+    if AI_FIX:                             # battle movement fixes (see build_cave 'aiback' / 'arrive1/2')
+        def redir_ai(site, old_hex, new_bytes):
+            o = text_off(site)
+            assert data[o:o + len(old_hex) // 2] == bytes.fromhex(old_hex), f'unexpected bytes at 0x{site:x}'
+            data[o:o + len(new_bytes)] = new_bytes
+        rel_ai = lambda op, site, tgt: bytes([op]) + struct.pack('<i', tgt - (site + 5))
+        for s, nm in ((0x4589ab, 'aiback1'), (0x459164, 'aiback1')):   # UnitPathTo calls in the blocked-step code
+            redir_ai(s, 'e8' + struct.pack('<i', 0x4594c0 - (s + 5)).hex(), rel_ai(0xe8, s, labels[nm]))
+        redir_ai(0x458e44, O(0x58244, 6, 'e067a8d9587c7469'), rel_ai(0xe9, 0x458e44, labels['bigstart']) + b'\x90')   # 2x2: BLK = 1
+        redir_ai(0x4570a4, O(0x564a4, 9, '475140b32dd3a20a'), rel_ai(0xe9, 0x4570a4, labels['acqmove']) + b'\x90' * 4)   # P6
+        redir_ai(0x45727c, O(0x5667c, 6, '736467c7d62661ee'), rel_ai(0xe9, 0x45727c, labels['acqcmd']) + b'\x90')
+        redir_ai(0x45717e, O(0x5657e, 11, 'bfe4abf72c574429'), rel_ai(0xe9, 0x45717e, labels['resume']) + b'\x90' * 6)  # P7
+        redir_ai(0x44ccef, 'e8' + struct.pack('<i', 0x45c2d0 - (0x44ccef + 5)).hex(),
+                 rel_ai(0xe8, 0x44ccef, labels['stopclr']))   # player Stop clears the resume target
+        if MODERN:
+            redir_ai(0x44c1ad, O(0x4b5ad, 18, 'ae5c866234ec0bd7'), rel_ai(0xe9, 0x44c1ad, labels['h1']) + b'\x90' * 13)
+            redir_ai(0x44c4f9, O(0x4b8f9, 19, '46249154cba38c3d'), rel_ai(0xe9, 0x44c4f9, labels['h2']) + b'\x90' * 14)
+            redir_ai(0x44c46f, O(0x225da, 6, '7431f8b76a3840cd'), rel_ai(0xe9, 0x44c46f, labels['h3']) + b'\x90')
+            redir_ai(0x44c260, O(0x4b660, 13, 'e23d659c81e2df57'), rel_ai(0xe9, 0x44c260, labels['h4']) + b'\x90' * 8)
+        redir_ai(0x456f24, O(0x56324, 6, '2978d28a17547863'), b'\x0f\x85' + struct.pack('<i', labels['selscan'] - (0x456f24 + 6)))   # P8
+        redir_ai(0x456fcf, O(0x563cf, 6, '9d1785bbc8feb513'), b'\x0f\x8d' + struct.pack('<i', labels['selscan'] - (0x456fcf + 6)))
+        redir_ai(0x457027, O(0x195f6, 8, 'af757a905f63b96b'), rel_ai(0xe9, 0x457027, labels['selscan']) + b'\x90' * 3)
+        redir_ai(0x4570f2, O(0x564f2, 6, '62254697e2acb793'), rel_ai(0xe9, 0x4570f2, labels['fogchk']) + b'\x90')   # P9
+        redir_ai(0x44c700, O(0x4bb00, 9, 'c57cada72799ac55'), rel_ai(0xe9, 0x44c700, labels['formhook']) + b'\x90' * 4)   # F1
+        redir_ai(0x421a50, O(0x3650, 5, '4f0cea482fcaa712'), rel_ai(0xe9, 0x421a50, labels['keyst']))   # M2 click latch
+        redir_ai(0x44c322, O(0x4b722, 11, 'c81cc8414019bfff'), rel_ai(0xe9, 0x44c322, labels['mmclick']) + b'\x90' * 6)  # M1
+        if ENEMY_AI:
+            # E4: enemies acquired targets at sight*2+4 cells, own units at sight*2+2 -> enemies attacked/shot from
+            # outside the player's view. Now the same range as own units (elevated cells keep their +4 bonus).
+            redir_ai(0x457246, O(0x56646, 4, 'c7f248ec35566b17'), bytes.fromhex('8d441202'))
+            redir_ai(0x44f498, O(0x4e898, 6, 'f2ebdd1d3aa1808a'), rel_ai(0xe9, 0x44f498, labels['routfix']) + b'\x90')   # E2
+            redir_ai(0x44f381, O(0x4e781, 6, '3ce70d0ed7f37098'), rel_ai(0xe9, 0x44f381, labels['charge']) + b'\x90')     # E3
+        n += 7
+        redir_ai(0x4587f2, O(0x57bf2, 8, '3e6a8092094898a2'), rel_ai(0xe9, 0x4587f2, labels['blkt']) + b'\x90' * 3)   # P5 BLK=1
+        redir_ai(0x458900, O(0x57d00, 9, '678e11decf9b6918'), rel_ai(0xe9, 0x458900, labels['arrive1']) + b'\x90' * 4)
+        redir_ai(0x4590d1, O(0x584d1, 5, 'ac1bacc027f152b5'), rel_ai(0xe9, 0x4590d1, labels['arrive2']))
+        redir_ai(0x44b369, O(0xca08, 6, '37dcb575ec5ad066'), bytes.fromhex(O(0x338b0, 6, '9a2a4a673ea4bcb1')))   # P4: Patrol skips unselected units
+        redir_ai(0x458812, O(0x57c12, 9, 'e98dc7bbad6aeed9'), rel_ai(0xe9, 0x458812, labels['yield']) + b'\x90' * 4)   # P2
+        redir_ai(0x458e7a, O(0x57c12, 9, 'e98dc7bbad6aeed9'), rel_ai(0xe9, 0x458e7a, labels['yieldb1']) + b'\x90' * 4)
+        for s, nm in ((0x458ee1, 'yieldb2'), (0x458f4d, 'yieldb3'), (0x458fb2, 'yieldb4')):
+            redir_ai(s, O(0x582e1, 7, 'e4bdda166c04c322'), rel_ai(0xe9, s, labels[nm]) + b'\x90' * 2)   # mov ecx,[ecx+edx+0x18c]
+        n += 11
     call = text_off(0x41dd47)              # WinMain message loop: call FUN_00415d30
     assert data[call:call + 5] == bytes.fromhex(O(0x1d147, 5, 'b96dce1da1af0f4c')), 'unexpected main-loop call'
     struct.pack_into('<i', data, call + 1, hook - (0x41dd47 + 5))

@@ -1,0 +1,19 @@
+{
+"lang": "en",
+"codepage": "cp1252",
+"charset": 0,
+"font": null,
+"strings": {},
+"modern": {
+"6c43c": "Left click on a soldier to select him.",
+"6c514": "Select soldier(s) and right click on the ground to walk.",
+"6c548": "Select soldier(s) and right click on an enemy to attack.",
+"6c57c": "Select Catapult or Cannon, right click on wall or gate to raze.",
+"6c5bc": "Left click on empty ground to deselect all.",
+"6cdd0": "Open enemy gates by selecting a juggernaut and right click on",
+"6ce0c": "the gate."
+},
+"cave": {
+"Then right click: march": "Then right click: march"
+}
+}

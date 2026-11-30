@@ -1,0 +1,44 @@
+name: Translation error
+description: A wrong, odd or cut-off text in the fan translation of the game (or of the launcher / guide)
+labels: ["translation"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        The game texts are a fan translation of this project. Menu words, unit names in the side panel, voices and
+        videos are pictures or recordings and stay English. Thanks for helping to improve the texts!
+  - type: dropdown
+    id: lang
+    attributes:
+      label: Language
+      options: [Deutsch, Français, Español, Italiano, Polski, Русский, Português, 简体中文]
+    validations:
+      required: true
+  - type: dropdown
+    id: where
+    attributes:
+      label: Where is the text?
+      options:
+        - Battle help (F1)
+        - Strategy map help (Ctrl+H)
+        - Council message (after the seal)
+        - Quick help / tooltip on the strategy map
+        - Battle side panel (commands, buttons)
+        - Launcher
+        - Game guide (guide.html)
+        - Other
+    validations:
+      required: true
+  - type: textarea
+    id: text
+    attributes:
+      label: Current text and your suggestion
+      placeholder: |
+        Current: ...
+        Better: ...
+    validations:
+      required: true
+  - type: textarea
+    id: extra
+    attributes:
+      label: Screenshot (F12 in the game saves one as ScreenX.tga), anything else

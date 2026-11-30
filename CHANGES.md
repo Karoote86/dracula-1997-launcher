@@ -5,7 +5,7 @@ version 1.0. Everything below is applied by the launcher to **your own** copy of
 contains no game data.
 
 Status: **in launcher** = part of the current launcher patches; **in testing** = built and being playtested,
-coming with the next launcher update.
+coming with the next launcher update. (Everything below is in the launcher as of version 1.0.)
 
 ## 1. Running on Windows 10/11 (in launcher)
 - **No CD needed.** The CD check (`FUN_0041d5a0`, file offset 0x1C9A0) always reports "CD found".
@@ -45,7 +45,7 @@ coming with the next launcher update.
 - Main menu: a visible sword cursor, and the highlighted menu entry follows the mouse exactly.
 - Videos keep black side bars.
 
-## 5. Unit behaviour in battle (in testing)
+## 5. Unit behaviour and controls in battle (in launcher)
 These fix original behaviour that made large battles slow and frustrating.
 - **No endless path searching:** a blocked unit whose path search fails now waits briefly (about half a second)
   before trying again, instead of repeating the same expensive search every frame. In the original, a few blocked
@@ -74,7 +74,7 @@ These fix original behaviour that made large battles slow and frustrating.
 - **Quick clicks are never lost:** the game reads the mouse buttons only about 20 times per second, so a quick click
   between two reads was ignored (orders, selection, buttons, minimap). Clicks are now remembered until the game has
   seen them. A short click on the minimap (with nothing selected) now always moves the view there.
-- **Modern mouse controls** (launcher option, default; "Original" keeps the old scheme): left click selects (a left
+- **Modern mouse controls** (launcher option "Mouse controls", default Modern; "Original (1997)" keeps the old scheme): left click selects (a left
   click on empty ground or an enemy clears the selection), right click gives the order (march, attack, enter a
   gate or building; on the minimap: send the selected troops there). A left click on the minimap always moves the
   view. Right click while a panel command (Walk, Attack, ...) is waiting cancels it. In the original, the left
@@ -91,12 +91,37 @@ These fix original behaviour that made large battles slow and frustrating.
   were dropped again. Control groups work as in the original via the keys (Ctrl+0..9 store, 0..9 recall,
   Shift+0..9 add).
 
-## 6. Not changed
-- Game rules, unit values, the campaign, the enemy's strategic AI, texts and voices (the game stays in English),
-  the videos themselves, the original keyboard shortcuts (see the in-game help, F1 / Ctrl+H, and `data/guide.html`).
+- **Battle help (F1) fixed at high resolution:** the help screen scrolled by itself (the mouse re-centring was off
+  by one pixel after the screen scaling) and the mouse wheel zoomed the battlefield behind it, which could crash
+  the game. Small mouse offsets are ignored now, and the wheel scrolls the help (3 lines per notch).
+- **Help text for the modern controls:** with the modern mouse scheme the battle help describes it (left click
+  selects, right click orders); with "Original (1997)" the original help text is used.
+
+## 6. Game texts: fan translation (in launcher)
+Launcher option "Game language": English (original) or a **fan translation** into German, French, Spanish, Italian,
+Portuguese, Polish, Russian or Simplified Chinese. The translation is **not complete**:
+- Translated: the help screens (F1 in battle, Ctrl+H on the strategy map), the council messages, the quick help
+  (tooltips) of the strategy map, the battle command names and soldiers' shouts, and this project's own panel
+  buttons.
+- Not translated: menu words and unit names in the side panel (they are pictures), voices, videos, credits.
+- How: the translated texts go into a new EXE section; every reference to an original text is pointed at its
+  translation after checking the original address. Council messages that are put together from pieces (county
+  names, numbers) get new positions for the translated word lengths. The help screens are drawn with the game's
+  Windows font (Book Antiqua) instead of its bitmap font, which has no accents. Polish and Russian use Palatino
+  Linotype (part of Windows, same design), Chinese uses SimSun.
+- The translations are the fan work of this project (no official translation existed). Corrections are welcome:
+  [Issues](https://github.com/Karoote86/dracula-1997-launcher/issues).
+
+## 7. Not changed
+- Game rules, unit values, the campaign, the enemy's strategic AI, voices, the videos themselves, the original
+  keyboard shortcuts (see the in-game help, F1 / Ctrl+H, and `data/guide.html`).
 
 ## Technical details
 - Patch generator: `tools/patches/hires_patch.py` (x86 code caves in an added `.hires` section of the EXE; every patch
-  site verifies the original bytes first). Launcher patch files: `data/patches/*.drp` (see `tools/make_patchset.py`).
+  site verifies the original bytes first; the formation logic is `tools/patches/formation.c`). Launcher patch files:
+  `data/patches/*.drp` (see `tools/make_patchset.py`).
+- Game texts: `tools/patches/lang_patch.py` (+ `lang_check.py` for the pixel widths), translations in
+  `tools/patches/lang/*.json` (text per original string offset, no original text), launcher overlay files
+  `data/gamelang/*.dlo`.
 - Third-party components and licences: `THIRD_PARTY.md`.
 - Report problems: [Issues](https://github.com/Karoote86/dracula-1997-launcher/issues).

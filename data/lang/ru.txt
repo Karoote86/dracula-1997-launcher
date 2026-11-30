@@ -70,3 +70,15 @@ Your screen: {0}	Ваш экран: {0}
 Could not link the save games folder: {0}	Не удалось связать папку сохранений: {0}
 Save games folder: {0}	Папка сохранений: {0}
 Game removed. Your save games stay in {0}	Игра удалена. Ваши сохранения остаются в {0}
+Mouse controls:	Управление мышью:
+Modern (left select, right order)	Современное (левая выбирает, правая приказывает)
+Original (1997)	Оригинальное (1997)
+Game language:	Язык игры:
+Fan translation, not complete: menus, unit names, voices and videos stay English.	Любительский перевод, неполный: меню, названия юнитов, голоса и видео остаются на английском.
+Note: no game texts for this language, the game stays English.	Примечание: для этого языка нет текстов игры, игра остаётся на английском.
+Not a language file	Это не языковой файл
+The EXE is already translated	EXE уже переведён
+Language file damaged	Языковой файл повреждён
+Language file does not match the EXE	Языковой файл не подходит к EXE
+Language file does not match the EXE (file offset 0x{0:x})	Языковой файл не подходит к EXE (позиция 0x{0:x})
+No room for a new section	Нет места для нового раздела

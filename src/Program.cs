@@ -23,7 +23,7 @@ namespace DraculaLauncher
     {
         readonly string home = AppDomain.CurrentDomain.BaseDirectory;
         readonly TextBox src = new TextBox(), dst = new TextBox(), log = new TextBox();
-        readonly ComboBox level = new ComboBox(), disp = new ComboBox(), lang = new ComboBox();
+        readonly ComboBox level = new ComboBox(), disp = new ComboBox(), lang = new ComboBox(), glang = new ComboBox(), mouse = new ComboBox();
         readonly CheckBox blur = new CheckBox(), full = new CheckBox(), smooth = new CheckBox(), reg = new CheckBox();
         readonly TrackBar vol = new TrackBar();
         readonly Button bInstall = new Button(), bApply = new Button(), bPlay = new Button(), bGuide = new Button(), bOpen = new Button(), bRemove = new Button();
@@ -33,7 +33,7 @@ namespace DraculaLauncher
         public MainForm()
         {
             Text = "Vlad Tepes Dracula - Launcher";
-            ClientSize = new Size(640, 676);
+            ClientSize = new Size(640, 746);
             FormBorderStyle = FormBorderStyle.FixedSingle;
             MaximizeBox = false;
             Font = new Font("Segoe UI", 9f);
@@ -59,7 +59,7 @@ namespace DraculaLauncher
             reg.Text = L.T("Create registry entry and Start menu shortcut (asks for admin rights)");
             reg.Checked = true; reg.SetBounds(12, 120, 600, 22); g1.Controls.Add(reg);
 
-            var g2 = Group(L.T("2. Settings"), ref y, 200);
+            var g2 = Group(L.T("2. Settings"), ref y, 270);
             Label(g2, L.T("Start zoom level (battlefield):"), 12, 28); Combo(g2, level, Settings.Levels, 300, 24);
             Label(g2, L.T("Display resolution:"), 12, 60); Combo(g2, disp, Settings.Displays, 300, 56);
             screenInfo.AutoSize = true; screenInfo.ForeColor = SystemColors.GrayText; screenInfo.Location = new Point(450, 60); g2.Controls.Add(screenInfo);
@@ -70,6 +70,14 @@ namespace DraculaLauncher
             g2.Controls.AddRange(new Control[] { blur, full, smooth });
             Label(g2, L.T("Music volume:"), 12, 166);
             vol.SetBounds(296, 158, 300, 30); vol.Minimum = 0; vol.Maximum = 100; vol.TickFrequency = 10; g2.Controls.Add(vol);
+            Label(g2, L.T("Mouse controls:"), 12, 198);
+            Combo(g2, mouse, new[] { L.T("Modern (left select, right order)"), L.T("Original (1997)") }, 300, 194);
+            mouse.Width = 296;
+            Label(g2, L.T("Game language:"), 12, 230);
+            Combo(g2, glang, Array.ConvertAll(L.Languages, l => l[1]), 300, 226);
+            var gnote = new Label { Text = L.T("Fan translation, not complete: menus, unit names, voices and videos stay English."),
+                                    ForeColor = SystemColors.GrayText, AutoSize = false };
+            gnote.SetBounds(446, 222, 164, 44); g2.Controls.Add(gnote);
 
             bInstall.Text = L.T("Install"); bInstall.SetBounds(12, y, 148, 32); bInstall.Click += (s, e) => Work(true);
             bApply.Text = L.T("Apply settings"); bApply.SetBounds(168, y, 148, 32); bApply.Click += (s, e) => Work(false);
@@ -133,7 +141,8 @@ namespace DraculaLauncher
             return new Settings
             {
                 Level = (string)level.SelectedItem, Display = (string)disp.SelectedItem, BlurBars = blur.Checked,
-                Fullscreen = full.Checked, Smooth = smooth.Checked, MusicVolume = vol.Value
+                Fullscreen = full.Checked, Smooth = smooth.Checked, MusicVolume = vol.Value,
+                GameLang = L.Languages[Math.Max(0, glang.SelectedIndex)][0], ClassicMouse = mouse.SelectedIndex == 1
             };
         }
 
@@ -142,6 +151,8 @@ namespace DraculaLauncher
             var st = Settings.Load(Path.Combine(dst.Text, Installer.SettingsName));
             level.SelectedItem = st.Level; disp.SelectedItem = st.Display; blur.Checked = st.BlurBars;
             full.Checked = st.Fullscreen; smooth.Checked = st.Smooth; vol.Value = st.MusicVolume;
+            glang.SelectedIndex = Math.Max(0, Array.FindIndex(L.Languages, l => l[0] == st.GameLang));
+            mouse.SelectedIndex = st.ClassicMouse ? 1 : 0;
             ShowScreenInfo();
         }
 

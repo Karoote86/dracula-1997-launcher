@@ -16,6 +16,8 @@ namespace DraculaLauncher
         public bool Fullscreen = true;
         public bool Smooth = true;             // cnc-ddraw shader (catmull-rom) vs sharp
         public int MusicVolume = 100;
+        public string GameLang = "en";         // game texts: data\gamelang\<code>.dlo (fan translation), en = English
+        public bool ClassicMouse = false;      // original 1997 mouse scheme (left = order, right = deselect)
 
         public static readonly string[] Levels = { "920x480", "1040x560", "1160x640", "1280x720", "1520x880", "1840x1080", "2080x1240" };
         public static readonly string[] Displays = { "1600x900", "1920x1080", "2560x1440", "3840x2160", "5120x2880", "1920x1200", "2560x1080", "3440x1440" };
@@ -56,20 +58,23 @@ namespace DraculaLauncher
             return pick == null ? "1600x900" : pick[0] + "x" + pick[1];
         }
 
-        public string PatchName { get { return "z" + Level + "_d" + Display + "_" + (BlurBars ? "blur" : "black") + ".drp"; } }
+        public string PatchName { get { return "z" + Level + "_d" + Display + "_" + (BlurBars ? "blur" : "black") + (ClassicMouse ? "_classic" : "") + ".drp"; } }
+        // language overlay (English + classic mouse needs none: the original texts describe the original scheme)
+        public string LangName { get { return GameLang == "en" && ClassicMouse ? null : GameLang + (ClassicMouse ? "_classic" : "") + ".dlo"; } }
 
         public void Save(string path)
         {
             File.WriteAllLines(path, new[] {
                 "; Dracula launcher settings",
                 "Level=" + Level, "Display=" + Display, "BlurBars=" + BlurBars, "Fullscreen=" + Fullscreen,
-                "Smooth=" + Smooth, "MusicVolume=" + MusicVolume });
+                "Smooth=" + Smooth, "MusicVolume=" + MusicVolume, "GameLang=" + GameLang, "ClassicMouse=" + ClassicMouse });
         }
 
         public static Settings Load(string path)
         {
             var s = new Settings();
             s.Display = BestDisplay(ScreenSize());
+            s.GameLang = L.Code;
             if (!File.Exists(path)) return s;
             foreach (var line in File.ReadAllLines(path))
             {
@@ -84,6 +89,8 @@ namespace DraculaLauncher
                     case "BlurBars": if (bool.TryParse(v, out b)) s.BlurBars = b; break;
                     case "Fullscreen": if (bool.TryParse(v, out b)) s.Fullscreen = b; break;
                     case "Smooth": if (bool.TryParse(v, out b)) s.Smooth = b; break;
+                    case "GameLang": if (L.Languages.Any(l => l[0] == v)) s.GameLang = v; break;
+                    case "ClassicMouse": if (bool.TryParse(v, out b)) s.ClassicMouse = b; break;
                     case "MusicVolume": int n; if (int.TryParse(v, out n)) s.MusicVolume = Math.Max(0, Math.Min(100, n)); break;
                 }
             }
@@ -243,6 +250,12 @@ namespace DraculaLauncher
             byte[] drp = File.ReadAllBytes(System.IO.Path.Combine(Home, "data", "patches", s.PatchName));
             byte[] exe = Patcher.ApplyExePatch(drp, File.ReadAllBytes(orig),
                                                File.ReadAllBytes(System.IO.Path.Combine(target, "Art", "Council.art")));
+            if (s.LangName != null)
+            {
+                string lf = System.IO.Path.Combine(Home, "data", "gamelang", s.LangName);
+                if (File.Exists(lf)) exe = LangPatcher.Apply(exe, File.ReadAllBytes(lf));
+                else Log(L.T("Note: no game texts for this language, the game stays English."));
+            }
             File.WriteAllBytes(System.IO.Path.Combine(target, "Dracula.exe"), exe);
 
             string dd = System.IO.Path.Combine(target, "ddraw.ini");

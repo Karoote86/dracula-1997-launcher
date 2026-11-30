@@ -69,3 +69,15 @@ The target folder does not exist yet.
 This folder was not installed by the launcher.
 Uninstall...
 Your screen: {0}
+Mouse controls:
+Modern (left select, right order)
+Original (1997)
+Game language:
+Fan translation, not complete: menus, unit names, voices and videos stay English.
+Note: no game texts for this language, the game stays English.
+Not a language file
+The EXE is already translated
+Language file damaged
+Language file does not match the EXE
+Language file does not match the EXE (file offset 0x{0:x})
+No room for a new section

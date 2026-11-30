@@ -6,7 +6,10 @@ reference (COPY offset,len); the strategy-map mask pixels (taken from the user's
 that the launcher fills itself. Only our own new bytes are stored literally.
 
 Usage (developer side, needs the original game files):
-    py -I make_patchset.py <original Dracula.exe> <Council.art> <hires_patch.py> <outdir>
+    py -I make_patchset.py <original Dracula.exe> <Council.art> <hires_patch.py> <outdir> [<lang dir> <gamelang outdir>]
+    Patch names: z<level>_d<display>_<blur|black>[_classic].drp (_classic = original mouse scheme).
+    With a lang dir (lang/*.json + lang_patch.py next to hires_patch.py): gamelang/<xx>[_classic].dlo language
+    overlays (see lang_patch.py), applied by the launcher on top of the rebuilt EXE.
 Format (deflate-compressed after the 8-byte magic):
     'DRPATCH1' | deflate( u32 target size | 32 bytes target sha256 | u16 name len | name utf8 | ops... )
     op 1 COPY u32 off, u32 len    op 2 LIT u32 len, bytes    op 3 MASK u32 len    op 0 END
@@ -17,6 +20,7 @@ MINRUN = 4
 LEVELS = ['920x480', '1040x560', '1160x640', '1280x720', '1520x880', '1840x1080', '2080x1240']
 DISPS = ['1600x900', '1920x1080', '2560x1440', '3840x2160', '5120x2880', '1920x1200', '2560x1080', '3440x1440']
 BARS = ['blur', 'black']
+MICE = ['modern', 'classic']
 NOCD = (0x1C9A0, bytes.fromhex('83ec30'), bytes.fromhex('b001c3'))
 
 
@@ -114,13 +118,15 @@ def main():
     open(os.path.join(game, 'Art', 'Council.art'), 'wb').write(open(council, 'rb').read())
     total = 0
     for lv in LEVELS:
-        for disp in DISPS:
-            for bars in BARS:
-                name = f'z{lv}_d{disp}_{bars}'
+      for disp in DISPS:
+        for bars in BARS:
+            for mouse in MICE:
+                name = f'z{lv}_d{disp}_{bars}' + ('_classic' if mouse == 'classic' else '')
                 dst = os.path.join(game, 'Dracula.exe')
                 w, h = lv.split('x')
                 cmd = [sys.executable, '-I', hires, nocd_path, dst, w, h, f'--disp={disp}']
                 if bars == 'black': cmd.append('--bars=black')
+                if mouse == 'classic': cmd.append('--mouse=classic')
                 subprocess.run(cmd, check=True, stdout=subprocess.DEVNULL)
                 target = open(dst, 'rb').read()
                 at = target.find(mask) if bars == 'blur' else -1
@@ -135,6 +141,19 @@ def main():
                 print(f'{name}: {len(ops)} ops, {lits} literal bytes, {len(data)} bytes, '
                       f'sha256 {hashlib.sha256(target).hexdigest()[:16]}', flush=True)
     print(f'total {total} bytes')
+    if len(sys.argv) > 6:                  # language overlays
+        langdir, lout = sys.argv[5:7]
+        os.makedirs(lout, exist_ok=True)
+        lp = os.path.join(os.path.dirname(os.path.abspath(hires)), 'lang_patch.py')
+        for f in sorted(os.listdir(langdir)):
+            if not f.endswith('.json'): continue
+            code = f[:-5]
+            for mouse in MICE:
+                if code == 'en' and mouse == 'classic': continue   # English + original mouse = unchanged texts
+                out = os.path.join(lout, code + ('_classic' if mouse == 'classic' else '') + '.dlo')
+                cmd = [sys.executable, '-I', lp, '--overlay', os.path.join(langdir, f), out, f'--base={nocd_path}']
+                if mouse == 'classic': cmd.append('--mouse=classic')
+                subprocess.run(cmd, check=True)
 
 
 if __name__ == '__main__':

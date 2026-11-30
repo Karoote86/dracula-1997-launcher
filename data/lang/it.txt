@@ -70,3 +70,15 @@ Your screen: {0}	Il tuo schermo: {0}
 Could not link the save games folder: {0}	Impossibile collegare la cartella dei salvataggi: {0}
 Save games folder: {0}	Cartella dei salvataggi: {0}
 Game removed. Your save games stay in {0}	Gioco rimosso. I tuoi salvataggi restano in {0}
+Mouse controls:	Controlli mouse:
+Modern (left select, right order)	Moderni (sinistro sceglie, destro ordina)
+Original (1997)	Originali (1997)
+Game language:	Lingua del gioco:
+Fan translation, not complete: menus, unit names, voices and videos stay English.	Traduzione amatoriale, incompleta: menu, nomi delle unità, voci e video restano in inglese.
+Note: no game texts for this language, the game stays English.	Nota: nessun testo di gioco per questa lingua, il gioco resta in inglese.
+Not a language file	Non è un file di lingua
+The EXE is already translated	L'EXE è già tradotto
+Language file damaged	File di lingua danneggiato
+Language file does not match the EXE	Il file di lingua non corrisponde all'EXE
+Language file does not match the EXE (file offset 0x{0:x})	Il file di lingua non corrisponde all'EXE (posizione 0x{0:x})
+No room for a new section	Nessuno spazio per una nuova sezione
